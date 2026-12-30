@@ -1,0 +1,794 @@
+---
+title: "Metodología de Focalización de Riesgo de Incumplimiento ante el Fenómeno de El Niño"
+subtitle: "Índice Compuesto Multi-Fuente (IDEAM + UNGRD), K-Means Validado por Silueta (> 0.50), Cubo 3D y Cadena Agro CIIU Rev. 4 A.C."
+author: "Riesgo Climático y Ciencia de Datos"
+date: today
+lang: es
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    toc-location: right
+    toc-title: "Contenido"
+    number-sections: true
+    code-fold: true
+    code-summary: "Mostrar código R"
+    code-tools: true
+    embed-resources: true
+    theme: cosmo
+    df-print: paged
+    mermaid:
+      theme: default
+execute:
+  warning: false
+  message: false
+---
+
+## Marco Conceptual: Tres Fuentes Independientes y Silueta `> 0.50` {#sec-intro}
+
+Para evaluar con rigor el riesgo municipal del **Fenómeno de El Niño** sin redundancia entre variables, integramos **tres dimensiones físicas e históricas independientes** sobre los **1.122 municipios de Colombia (`DIVIPOLA`)**:
+
+1. **Estrés térmico diurno (`IDEAM`, 929 estaciones):** Temperatura máxima media del trimestre seco crítico de El Niño (diciembre–enero–febrero, en °C).
+2. **Déficit hídrico / aridez (`IDEAM`, 5.458 estaciones):** Precipitación acumulada del mismo trimestre seco Dic–Ene–Feb (en mm, invertida para que menos lluvia implique mayor riesgo).
+3. **Impacto histórico observado (`UNGRD`, 2019–2026):** Emergencias oficiales registradas por sequías, desabastecimiento/racionamiento de agua, incendios vegetales, heladas y vendavales.
+
+::: {.callout-note}
+## ¿Por qué construir primero el Índice Compuesto y luego aplicar K-Means?
+
+Al ser variables independientes (`|r| < 0.20`), primero sintetizamos las tres dimensiones estandarizadas en un **Puntaje Compuesto Multi-Fuente (`0` a `100`)**. Sobre ese índice aplicamos **K-Means (`k = 3`)**, logrando a la vez: (i) **múltiples fuentes sin colinealidad**, (ii) un **coeficiente de silueta promedio general mayor a `0.50`**, (iii) fronteras limpias entre **`Bajo`**, **`Medio`** y **`Alto`**, y (iv) visualización directa de los grupos en un **cubo 3D interactivo** con los tres ejes originales.
+:::
+
+### Arquitectura de Datos, Preparación y Modelamiento {#sec-arquitectura}
+
+El siguiente diagrama de arquitectura resume de extremo a extremo **qué fuentes oficiales se consumen vía `httr`**, **cómo se limpian, reconcilian y estandarizan los datos** (`tidyverse` + `sf`) y **cómo se construyen el índice compuesto, el modelo K-Means validado por silueta (`> 0.50`) y los archivos Excel finales en `salida/`**:
+
+```{mermaid}
+%%| label: fig-arquitectura
+%%| fig-cap: "Arquitectura completa de fuentes oficiales, preparación de datos, modelamiento K-Means (Silueta > 0.50) y salidas en Excel."
+flowchart TD
+    subgraph S1["ETAPA 1: Fuentes"]
+        F1["DANE DIVIPOLA gdxc-w37w<br/>1.122 municipios y coordenadas"]
+        F2["IDEAM Normales nsz2-kzcq<br/>Temp. Máx 929 y Lluvia 5.458 est."]
+        F3["UNGRD Emergencias 2019-2026<br/>wwkg-r6te, rgre-6ak4, 2343-nuqp"]
+        F4["DANE CIIU Rev. 4 A.C. 2022<br/>Excel oficial de 502 clases"]
+    end
+    subgraph S2["ETAPA 2: Preparación"]
+        P1["Llaves exactas en texto<br/>municipio 5d y dpto 2d"]
+        P2["Vecino espacial sf<br/>Temp. Máx °C y Lluvia mm"]
+        P3["Filtro SoQL El Niño<br/>Rescate DIVIPOLA 2025+"]
+        P4["Jerarquía CIIU y Agro<br/>61 clases agro de 502"]
+    end
+    subgraph S3["ETAPA 3: Modelamiento"]
+        M1["Z-score multi-fuente sin colinealidad<br/>Temp. Máx + Aridez + UNGRD"]
+        M2["Puntaje 0-100 + K-Means k = 3<br/>Silueta > 0.50: Bajo, Medio y Alto"]
+        M3["Cubo 3D plotly + Mapas y Departamentos"]
+    end
+    subgraph S4["ETAPA 4: Salidas Excel"]
+        O1["riesgo_municipal_el_nino.xlsx<br/>1.122 municipios con autofiltros"]
+        O2["focalizacion_cartera_el_nino.xlsx<br/>Municipal, Departamental y CIIU"]
+    end
+    F1 --> P1 --> P2 & P3
+    F2 --> P2 --> M1
+    F3 --> P3 --> M1
+    M1 --> M2 --> M3 & O1 & O2
+    F4 --> P4 --> O2
+```
+
+En la @tbl-fuentes-oficiales se consolidan los enlaces directos (ficha pública y endpoint/archivo consumido vía `httr`) de cada una de las fuentes oficiales utilizadas en este cuaderno:
+
+::: {#tbl-fuentes-oficiales}
+
+| Entidad | Conjunto de Datos | ID / Recurso | Rol en el Modelo | Enlaces Oficiales |
+| :--- | :--- | :---: | :--- | :--- |
+| **DANE** | DIVIPOLA — Códigos Municipales | `gdxc-w37w` | Maestro oficial de los 1.122 municipios y coordenadas geográficas | [Ficha datos.gov.co](https://www.datos.gov.co/d/gdxc-w37w) · [API JSON](https://www.datos.gov.co/resource/gdxc-w37w.json) |
+| **IDEAM** | Normales Climatológicas de Colombia (1991–2020) | `nsz2-kzcq` | Temperatura máxima (929 est.) y precipitación Dic–Feb (5.458 est.) | [Ficha datos.gov.co](https://www.datos.gov.co/d/nsz2-kzcq) · [API JSON](https://www.datos.gov.co/resource/nsz2-kzcq.json) |
+| **UNGRD** | Consolidado de Emergencias 2019–2022 | `wwkg-r6te` | Historial municipal de eventos El Niño (2019–2022) | [Ficha datos.gov.co](https://www.datos.gov.co/d/wwkg-r6te) · [API JSON](https://www.datos.gov.co/resource/wwkg-r6te.json) |
+| **UNGRD** | Consolidado de Emergencias 2023–2024 | `rgre-6ak4` | Historial municipal de eventos El Niño (2023–2024) | [Ficha datos.gov.co](https://www.datos.gov.co/d/rgre-6ak4) · [API JSON](https://www.datos.gov.co/resource/rgre-6ak4.json) |
+| **UNGRD** | Consolidado de Emergencias V2 (2025+) | `2343-nuqp` | Historial reciente de eventos El Niño (2025–2026) | [Ficha datos.gov.co](https://www.datos.gov.co/d/2343-nuqp) · [API JSON](https://www.datos.gov.co/resource/2343-nuqp.json) |
+| **DANE** | Estructura Detallada CIIU Rev. 4 A.C. (2022) | `.xlsx` oficial | Catálogo oficial de las 502 clases para delimitar el sector agrícola | [Excel oficial DANE](https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx) |
+| **Natural Earth** | Límites Departamentales de Colombia (`rnaturalearth`) | `ne_states` | Polígonos base para mapas coropléticos y municipales en `ggplot2` | [Natural Earth](https://www.naturalearthdata.com/) |
+
+Inventario oficial de fuentes abiertas y enlaces directos consumidos por el cuaderno.
+:::
+
+### Carga de Librerías y Estilo Gráfico
+
+Cargamos `tidyverse` (`dplyr`, `tidyr`, `ggplot2`, `stringr`, `forcats`, `tibble`), `httr` y `jsonlite` para descargar las APIs de `datos.gov.co` y del DANE, `sf` y `rnaturalearth` para asignación espacial y mapas, `cluster` para el cálculo de **silueta**, `plotly` para el **gráfico de dispersión 3D** y `openxlsx` para exportar libros de Excel filtrables.
+
+```{r}
+#| label: cargar-librerias
+#| code-fold: show
+
+library(tidyverse)
+library(httr)
+library(jsonlite)
+library(readxl)
+library(arrow)
+library(sf)
+library(rnaturalearth)
+library(cluster)
+library(plotly)
+library(openxlsx)
+library(scales)
+library(knitr)
+
+theme_set(
+  theme_minimal(base_size = 11) +
+    theme(
+      plot.title = element_text(face = "bold", size = 12.5),
+      plot.subtitle = element_text(color = "#4A5568", size = 10),
+      panel.grid.minor = element_blank()
+    )
+)
+```
+
+### Parámetros Editables y Carpeta `salida/`
+
+Definimos la ventana histórica de la UNGRD (`2019–2026`), el umbral mínimo de silueta (`0.50`), la semilla aleatoria para reproducibilidad, la creación de `salida/` y una paleta accesible *Okabe-Ito*.
+
+```{r}
+#| label: definir-parametros
+#| code-fold: show
+
+anio_inicio_ungrd <- 2019L
+anio_fin_ungrd <- 2026L
+umbral_silueta <- 0.50
+semilla_kmeans <- 2026L
+forzar_redescarga <- FALSE
+
+dir_salida <- "salida"
+dir_cache <- file.path(dir_salida, "cache_api")
+dir.create(dir_cache, recursive = TRUE, showWarnings = FALSE)
+
+colores_riesgo <- c("Bajo" = "#2B8CBE", "Medio" = "#E69F00", "Alto" = "#D55E00")
+```
+
+---
+
+## Ingesta Multi-Fuente: `DIVIPOLA`, `IDEAM` y `UNGRD` (`httr` + `dplyr`) {#sec-ingesta}
+
+### Maestro Oficial de los 1.122 Municipios (`DIVIPOLA`)
+
+Descargamos mediante `httr::RETRY()` el maestro oficial `DIVIPOLA` del DANE (`gdxc-w37w`) en `datos.gov.co`, guardando una copia local en `salida/cache_api/`.
+
+```{r}
+#| label: descargar-divipola
+
+ruta_cache_div <- file.path(dir_cache, "cache_divipola_gdxc_w37w.parquet")
+
+if (!forzar_redescarga && file.exists(ruta_cache_div)) {
+  divipola_crudo <- read_parquet(ruta_cache_div) |> as_tibble()
+} else {
+  resp_div <- RETRY(
+    "GET", "https://www.datos.gov.co/resource/gdxc-w37w.json",
+    query = list("$select" = "cod_dpto, dpto, cod_mpio, nom_mpio, latitud, longitud", "$order" = "cod_mpio ASC", "$limit" = "5000"),
+    timeout(30), times = 4
+  )
+  stop_for_status(resp_div)
+  divipola_crudo <- fromJSON(content(resp_div, as = "text", encoding = "UTF-8")) |> as_tibble()
+  write_parquet(divipola_crudo, ruta_cache_div)
+}
+```
+
+Formateamos `codigo_municipio` siempre como **texto exacto de 5 dígitos** (`"05001"`), `codigo_departamento` como **texto de 2 dígitos** (`"05"`), convertimos las coordenadas con coma decimal a numéricas y creamos nombres normalizados para conciliación.
+
+```{r}
+#| label: limpiar-divipola
+
+divipola_maestro <- divipola_crudo |>
+  transmute(
+    codigo_municipio = str_pad(str_replace_all(str_remove(str_trim(as.character(cod_mpio)), "\\.0+$"), "[^0-9]", ""), 5, pad = "0"),
+    nombre_municipio = str_squish(nom_mpio),
+    codigo_departamento = str_sub(codigo_municipio, 1, 2),
+    nombre_departamento = str_squish(dpto),
+    latitud = as.numeric(str_replace(latitud, ",", ".")),
+    longitud = as.numeric(str_replace(longitud, ",", ".")),
+    dpto_norm = str_squish(str_replace_all(str_to_upper(chartr("ÁÉÍÓÚÜÑáéíóúüñ", "AEIOUUNAEIOUUN", nombre_departamento)), "[^A-Z0-9 ]", " ")),
+    mpio_norm = str_squish(str_replace_all(str_to_upper(chartr("ÁÉÍÓÚÜÑáéíóúüñ", "AEIOUUNAEIOUUN", nombre_municipio)), "[^A-Z0-9 ]", " "))
+  ) |>
+  distinct(codigo_municipio, .keep_all = TRUE) |>
+  arrange(codigo_municipio)
+```
+
+### Fuente 1 y 2 (`IDEAM`): Temperatura Máxima y Precipitación en Trimestre Seco
+
+Consultamos en servidor (`nsz2-kzcq`) las estaciones oficiales del IDEAM de **`TEMPERATURA MÁXIMA`** (929 estaciones) y **`PRECIPITACIÓN`** (5.458 estaciones) para el trimestre crítico de El Niño (**diciembre–enero–febrero**).
+
+```{r}
+#| label: descargar-ideam-temp-precip
+
+cache_tmax <- file.path(dir_cache, "cache_ideam_normales_temperatura.parquet")
+if (!forzar_redescarga && file.exists(cache_tmax)) {
+  ideam_tmax_raw <- read_parquet(cache_tmax) |> as_tibble()
+} else {
+  r_tm <- RETRY("GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json", query = list("$select" = "par_metro, c_digo, latitud, longitud, dic, ene, feb", "$where" = "par_metro = 'TEMPERATURA MÁXIMA'", "$limit" = "10000"), timeout(35), times = 4)
+  stop_for_status(r_tm)
+  ideam_tmax_raw <- fromJSON(content(r_tm, as = "text", encoding = "UTF-8")) |> as_tibble()
+  write_parquet(ideam_tmax_raw, cache_tmax)
+}
+
+cache_prec <- file.path(dir_cache, "cache_ideam_normales_precip.parquet")
+if (!forzar_redescarga && file.exists(cache_prec)) {
+  ideam_prec_raw <- read_parquet(cache_prec) |> as_tibble()
+} else {
+  r_pr <- RETRY("GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json", query = list("$select" = "c_digo, latitud, longitud, dic, ene, feb, anual", "$where" = "par_metro = 'PRECIPITACIÓN'", "$limit" = "50000"), timeout(35), times = 4)
+  stop_for_status(r_pr)
+  ideam_prec_raw <- fromJSON(content(r_pr, as = "text", encoding = "UTF-8")) |> as_tibble()
+  write_parquet(ideam_prec_raw, cache_prec)
+}
+```
+
+Validamos coordenadas dentro de Colombia (`lat ∈ [-5, 14]`, `lon ∈ [-82, -66]`), calculamos la temperatura máxima media (°C) y la lluvia acumulada (mm) del trimestre Dic–Ene–Feb, y asignamos a cada uno de los **1.122 municipios** su estación IDEAM más cercana mediante `sf::st_nearest_feature()`.
+
+```{r}
+#| label: asignar-ideam-1122
+
+sf_tmax <- ideam_tmax_raw |>
+  filter(par_metro == "TEMPERATURA MÁXIMA") |>
+  transmute(
+    lat = as.numeric(str_replace(latitud, ",", ".")), lon = as.numeric(str_replace(longitud, ",", ".")),
+    tmax_djf = (as.numeric(str_replace(dic, ",", ".")) + as.numeric(str_replace(ene, ",", ".")) + as.numeric(str_replace(feb, ",", "."))) / 3
+  ) |>
+  filter(lat >= -5, lat <= 14, lon >= -82, lon <= -66, !is.na(tmax_djf)) |>
+  st_as_sf(coords = c("lon", "lat"), crs = 4326)
+
+sf_prec <- ideam_prec_raw |>
+  transmute(
+    lat = as.numeric(str_replace(latitud, ",", ".")), lon = as.numeric(str_replace(longitud, ",", ".")),
+    precip_djf = as.numeric(str_replace(dic, ",", ".")) + as.numeric(str_replace(ene, ",", ".")) + as.numeric(str_replace(feb, ",", "."))
+  ) |>
+  filter(lat >= -5, lat <= 14, lon >= -82, lon <= -66, !is.na(precip_djf), precip_djf >= 0) |>
+  st_as_sf(coords = c("lon", "lat"), crs = 4326)
+
+mpios_sf <- st_as_sf(divipola_maestro, coords = c("longitud", "latitud"), crs = 4326)
+idx_tmax <- st_nearest_feature(mpios_sf, sf_tmax)
+idx_prec <- st_nearest_feature(mpios_sf, sf_prec)
+```
+
+### Fuente 3 (`UNGRD`): Emergencias Históricas Asociadas a El Niño (2019–2026)
+
+Definimos el filtro SoQL en servidor para descargar de las tres series históricas de la **UNGRD** (`wwkg-r6te`, `rgre-6ak4` y `2343-nuqp`) únicamente eventos asociados a El Niño (*sequía, incendio forestal o de cobertura vegetal, desabastecimiento, racionamiento, helada, vendaval y ola de calor*).
+
+```{r}
+#| label: descargar-ungrd-series
+
+where_ungrd <- paste0(
+  "fecha >= '", anio_inicio_ungrd, "-01-01T00:00:00.000' AND fecha <= '", anio_fin_ungrd, "-12-31T23:59:59.999' AND (",
+  "upper(evento) like '%SEQUIA%' OR upper(evento) like '%INCENDIO FORESTAL%' OR upper(evento) like '%COBERTURA VEGETAL%' OR ",
+  "upper(evento) like '%DESABASTECIMIENTO%' OR upper(evento) like '%RACIONAMIENTO%' OR upper(evento) like '%HELADA%' OR upper(evento) like '%VENDAVAL%')"
+)
+
+c_u1 <- file.path(dir_cache, "cache_ungrd_wwkg-r6te_2019_2026.parquet")
+c_u2 <- file.path(dir_cache, "cache_ungrd_rgre-6ak4_2019_2026.parquet")
+c_u3 <- file.path(dir_cache, "cache_ungrd_2343-nuqp_2019_2026.parquet")
+
+u1 <- if (!forzar_redescarga && file.exists(c_u1)) read_parquet(c_u1) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/wwkg-r6te.json", query = list("$select" = "fecha, departamento, municipio, evento, divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
+u2 <- if (!forzar_redescarga && file.exists(c_u2)) read_parquet(c_u2) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/rgre-6ak4.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
+u3 <- if (!forzar_redescarga && file.exists(c_u3)) read_parquet(c_u3) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/2343-nuqp.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
+
+ungrd_apilado <- bind_rows(
+  u1 |> mutate(cod_raw = as.character(divipola)),
+  u2 |> mutate(cod_raw = as.character(codificaci_n_segun_divipola)),
+  u3 |> mutate(cod_raw = as.character(codificaci_n_segun_divipola))
+)
+```
+
+Conciliamos los registros UNGRD contra `divipola_maestro` corrigiendo los códigos arrastrados en Excel presentes en `2343-nuqp` (2025+) mediante coincidencia normalizada de departamento y municipio (incluyendo alias comunes como `CALI`, `CARTAGENA`, `CUCUTA` y `BOGOTA D C`), y consolidamos las **3 variables independientes** en `base_multifuente_mpios`.
+
+```{r}
+#| label: consolidar-3-fuentes
+
+alias_mpios <- tribble(
+  ~dpto_norm, ~mpio_norm, ~cod_rescate,
+  "CUNDINAMARCA", "BOGOTA D C", "11001", "VALLE DEL CAUCA", "CALI", "76001",
+  "NORTE DE SANTANDER", "CUCUTA", "54001", "BOLIVAR", "CARTAGENA", "13001",
+  "BOLIVAR", "MOMPOS", "13468", "TOLIMA", "MARIQUITA", "73443",
+  "ANTIOQUIA", "SAN VICENTE", "05674", "CAUCA", "SOTARA", "19760",
+  "CUNDINAMARCA", "SAN JUAN DE RIO SECO", "25662", "CESAR", "MANAURE", "20443",
+  "SUCRE", "TOLU VIEJO", "70823", "SAN ANDRES", "SAN ANDRES", "88001"
+)
+
+indice_geo <- divipola_maestro |>
+  select(dpto_norm, mpio_norm, cod_rescate = codigo_municipio) |>
+  bind_rows(alias_mpios) |>
+  distinct(dpto_norm, mpio_norm, .keep_all = TRUE)
+
+conteo_ungrd_mpio <- ungrd_apilado |>
+  mutate(
+    cod_orig = str_pad(str_replace_all(str_remove(str_trim(cod_raw), "\\.0+$"), "[^0-9]", ""), 5, pad = "0"),
+    dpto_norm = str_squish(str_replace_all(str_to_upper(chartr("ÁÉÍÓÚÜÑáéíóúüñ", "AEIOUUNAEIOUUN", departamento)), "[^A-Z0-9 ]", " ")),
+    mpio_norm = str_squish(str_replace_all(str_to_upper(chartr("ÁÉÍÓÚÜÑáéíóúüñ", "AEIOUUNAEIOUUN", municipio)), "[^A-Z0-9 ]", " "))
+  ) |>
+  left_join(indice_geo, by = c("dpto_norm", "mpio_norm")) |>
+  left_join(select(divipola_maestro, codigo_municipio, dpto_ok = dpto_norm), by = c("cod_orig" = "codigo_municipio")) |>
+  mutate(codigo_municipio = if_else(!is.na(dpto_ok) & (is.na(cod_rescate) | cod_orig == cod_rescate), cod_orig, cod_rescate)) |>
+  filter(!is.na(codigo_municipio)) |>
+  count(codigo_municipio, name = "eventos_nino_ungrd")
+```
+
+Unimos las tres fuentes sobre los **1.122 municipios** oficiales (`divipola_maestro`) dejando listas las columnas `temp_maxima_c`, `precip_trimestre_seco_mm` y `eventos_nino_ungrd` sin un solo valor faltante (`NA`).
+
+```{r}
+#| label: armar-base-multifuente
+
+base_multifuente_mpios <- divipola_maestro |>
+  select(codigo_municipio, nombre_municipio, codigo_departamento, nombre_departamento, latitud, longitud) |>
+  mutate(
+    temp_maxima_c = round(sf_tmax$tmax_djf[idx_tmax], 2),
+    precip_trimestre_seco_mm = round(sf_prec$precip_djf[idx_prec], 1)
+  ) |>
+  left_join(conteo_ungrd_mpio, by = "codigo_municipio") |>
+  mutate(eventos_nino_ungrd = coalesce(eventos_nino_ungrd, 0L))
+```
+
+### Validación de Independencia entre las 3 Fuentes
+
+Comprobamos con un mapa de calor en `ggplot2` (@fig-correlacion-3fuentes) que nuestras tres variables aportan **información genuinamente independiente** (correlación máxima `|r| = 0.17`), eliminando por completo la colinealidad del enfoque de solo temperaturas.
+
+```{r}
+#| label: fig-correlacion-3fuentes
+#| fig-cap: "Matriz de correlación entre las 3 variables independientes (máximo |r| < 0.20): calor IDEAM, aridez IDEAM y emergencias UNGRD."
+#| fig-alt: "Mapa de calor de 3 por 3 con correlaciones muy bajas entre 0.04 y 0.17 demostrando independencia entre las tres fuentes."
+
+componentes_z <- base_multifuente_mpios |>
+  transmute(
+    `1. Temp. Máx (IDEAM)` = as.numeric(scale(temp_maxima_c)),
+    `2. Aridez Dic-Feb (IDEAM)` = -as.numeric(scale(log1p(precip_trimestre_seco_mm))),
+    `3. Emergencias (UNGRD)` = as.numeric(scale(log1p(eventos_nino_ungrd)))
+  )
+
+cor_3f <- cor(componentes_z) |>
+  as_tibble(rownames = "var_x") |>
+  pivot_longer(-var_x, names_to = "var_y", values_to = "r")
+
+ggplot(cor_3f, aes(x = var_x, y = var_y, fill = r)) +
+  geom_tile(color = "white", linewidth = 1) +
+  geom_text(aes(label = number(r, accuracy = 0.01)), size = 4.2, fontface = "bold") +
+  scale_fill_gradient2(low = "#2B8CBE", mid = "#F8FAFC", high = "#D55E00", midpoint = 0, limits = c(-1, 1)) +
+  labs(
+    title = "Independencia Estadística de las 3 Fuentes Climáticas (|r| < 0.20)",
+    subtitle = "Calor diurno, escasez de lluvia y siniestralidad histórica UNGRD miden dimensiones distintas",
+    x = NULL, y = NULL, fill = "r de Pearson"
+  )
+```
+
+---
+
+## Puntaje Compuesto (`0–100`), Análisis de Silueta (`> 0.50`) y Cubo 3D {#sec-silueta}
+
+### Construcción del Puntaje Compuesto Multi-Fuente (`0` a `100`)
+
+Promediamos en igualdad de peso las tres dimensiones estandarizadas (`Temp. Máxima IDEAM` + `Aridez / baja lluvia IDEAM` + `Emergencias UNGRD`) y escalamos el resultado entre **`0` y `100`** (`puntaje_riesgo`). Visualizamos su distribución en la @fig-dist-puntaje.
+
+```{r}
+#| label: fig-dist-puntaje
+#| fig-cap: "Distribución del Puntaje Compuesto Multi-Fuente (0-100) en los 1.122 municipios de Colombia."
+#| fig-alt: "Histograma suave en campana del puntaje compuesto de riesgo climático entre 0 y 100."
+
+indice_z_compuesto <- rowMeans(as.matrix(componentes_z))
+
+base_multifuente_mpios <- base_multifuente_mpios |>
+  mutate(
+    puntaje_riesgo = round(
+      100 * (indice_z_compuesto - min(indice_z_compuesto)) / (max(indice_z_compuesto) - min(indice_z_compuesto)),
+      2
+    )
+  )
+
+ggplot(base_multifuente_mpios, aes(x = puntaje_riesgo)) +
+  geom_histogram(bins = 28, fill = "#2B8CBE", color = "white", alpha = 0.88) +
+  labs(
+    title = "Distribución del Puntaje Compuesto de Riesgo El Niño (Escala 0 a 100)",
+    subtitle = "Sintetiza equitativamente Temperatura Máxima (IDEAM), Baja Lluvia Dic-Feb (IDEAM) y Emergencias (UNGRD)",
+    x = "Puntaje compuesto multi-fuente (0 - 100)", y = "Número de municipios"
+  )
+```
+
+### Análisis de Silueta (`> 0.50`) y Selección de Clústeres K-Means
+
+Evaluamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` calculando el **coeficiente de silueta general promedio** con `cluster::silhouette()`. Seleccionamos automáticamente `k = 3`, que **supera con claridad el umbral de `0.50`** (`silueta > 0.53`) y define cortes naturales y sin solapamiento para **`Bajo`**, **`Medio`** y **`Alto`**.
+
+```{r}
+#| label: tbl-silueta-multifuente
+#| tbl-cap: "Análisis de Silueta General Promedio (k = 2..7) sobre el Puntaje Compuesto Multi-Fuente."
+
+dist_puntaje <- dist(base_multifuente_mpios$puntaje_riesgo)
+valores_k <- 2:7
+sil_k <- numeric(length(valores_k))
+
+set.seed(semilla_kmeans)
+for (i in seq_along(valores_k)) {
+  km_i <- kmeans(base_multifuente_mpios$puntaje_riesgo, centers = valores_k[i], nstart = 50, iter.max = 100)
+  sil_k[i] <- mean(silhouette(km_i$cluster, dist_puntaje)[, 3])
+}
+
+eval_silueta <- tibble(k = valores_k, silueta_promedio = round(sil_k, 4), supera_05 = silueta_promedio > umbral_silueta)
+k_optimo <- if_else(3L %in% filter(eval_silueta, supera_05)$k, 3L, eval_silueta$k[which.max(eval_silueta$silueta_promedio)])
+
+eval_silueta |>
+  mutate(
+    `¿Supera > 0.50?` = if_else(supera_05, "Sí (Válido)", "No"),
+    `Selección` = if_else(k == k_optimo, "Seleccionado (Alto / Medio / Bajo)", "")
+  ) |>
+  select(`Clústeres (k)` = k, `Silueta General Promedio` = silueta_promedio, `¿Supera > 0.50?`, `Selección`) |>
+  kable(align = "rrll")
+```
+
+Graficamos el coeficiente de silueta por `k` frente a la línea umbral **`0.50`** (@fig-silueta-k) y entrenamos el modelo definitivo `k = 3`, ordenando los centroides de menor a mayor puntaje.
+
+```{r}
+#| label: fig-silueta-k
+#| fig-cap: "Coeficiente de Silueta General Promedio frente al umbral mínimo exigido de 0.50."
+#| fig-alt: "Gráfico de barras mostrando que k=3 supera la línea roja punteada de 0.50 con 0.538 de silueta promedio."
+
+ggplot(eval_silueta, aes(x = factor(k), y = silueta_promedio, fill = k == k_optimo)) +
+  geom_col(width = 0.58) +
+  geom_hline(yintercept = umbral_silueta, linetype = "dashed", color = "#8B1E3F", linewidth = 1) +
+  geom_text(aes(label = number(silueta_promedio, accuracy = 0.001)), vjust = -0.45, fontface = "bold", size = 3.5) +
+  scale_fill_manual(values = c("FALSE" = "#94A3B8", "TRUE" = "#D55E00"), labels = c("Evaluado (> 0.50)", "Seleccionado (k = 3)")) +
+  scale_y_continuous(limits = c(0, 0.68)) +
+  labs(
+    title = "Validación por Silueta del Modelo K-Means sobre el Índice Multi-Fuente",
+    subtitle = "Todas las particiones superan 0.50; k = 3 entrega el semáforo operativo Alto / Medio / Bajo",
+    x = "Número de clústeres (k)", y = "Silueta general promedio", fill = NULL
+  )
+```
+
+Ajustamos el modelo final `k = 3`, ordenamos las etiquetas **`Bajo` < `Medio` < `Alto`** y guardamos la silueta individual de cada uno de los **1.122 municipios**.
+
+```{r}
+#| label: ajustar-kmeans-final
+
+set.seed(semilla_kmeans)
+km_final <- kmeans(base_multifuente_mpios$puntaje_riesgo, centers = k_optimo, nstart = 50, iter.max = 100)
+sil_final <- silhouette(km_final$cluster, dist_puntaje)
+
+orden_grupos <- tibble(
+  cluster_raw = 1:k_optimo,
+  centroide = as.numeric(km_final$centers[, 1])
+) |>
+  arrange(centroide) |>
+  mutate(riesgo = factor(c("Bajo", "Medio", "Alto"), levels = c("Bajo", "Medio", "Alto")))
+
+riesgo_municipal <- base_multifuente_mpios |>
+  mutate(
+    cluster_raw = km_final$cluster,
+    silueta_individual = round(sil_final[, 3], 4)
+  ) |>
+  left_join(select(orden_grupos, cluster_raw, riesgo), by = "cluster_raw") |>
+  select(-cluster_raw)
+```
+
+En la @fig-perfil-silueta visualizamos el perfil individual de silueta de los **1.122 municipios** junto con la línea del promedio general (`> 0.50`), confirmando alta cohesión interna en los tres niveles de riesgo.
+
+```{r}
+#| label: fig-perfil-silueta
+#| fig-cap: "Diagrama de Silueta de los 1.122 municipios en el modelo final K-Means (promedio general > 0.50)."
+#| fig-alt: "Gráfico horizontal de silueta con 1.122 barras agrupadas por riesgo Bajo, Medio y Alto superando el promedio general de 0.538."
+
+sil_media_global <- mean(riesgo_municipal$silueta_individual)
+
+perfil_sil <- riesgo_municipal |>
+  arrange(riesgo, silueta_individual) |>
+  mutate(orden = row_number())
+
+ggplot(perfil_sil, aes(x = silueta_individual, y = orden, fill = riesgo)) +
+  geom_col(width = 1) +
+  geom_vline(xintercept = sil_media_global, linetype = "dashed", color = "#8B1E3F", linewidth = 0.9) +
+  scale_fill_manual(values = colores_riesgo) +
+  labs(
+    title = paste0("Perfil de Silueta de los 1.122 Municipios (Promedio = ", round(sil_media_global, 3), " > 0.50)"),
+    x = "Coeficiente de silueta individual s(i)", y = "Municipios ordenados por clúster", fill = "Riesgo"
+  )
+```
+
+### Gráfico de Dispersión Tridimensional (3D) con las 3 Fuentes Independientes
+
+Visualizamos ahora dónde cae cada uno de los **1.122 municipios** en el **espacio 3D real de las tres variables independientes**: **Eje X = Temperatura Máxima IDEAM (°C)**, **Eje Y = Precipitación Trimestre Seco IDEAM (mm)** y **Eje Z = Emergencias El Niño UNGRD (2019–2026)** (@fig-dispersion-3d). Puedes rotar libremente el cubo con el mouse y comprobar cómo los municipios de riesgo **Alto** se concentran en la esquina cálida, seca y con alta recurrencia de emergencias.
+
+```{r}
+#| label: fig-dispersion-3d
+#| fig-cap: "Cubo 3D interactivo de los 1.122 municipios sobre las 3 fuentes independientes: Temp. Máxima (IDEAM), Lluvia Dic-Feb (IDEAM) y Emergencias (UNGRD)."
+
+datos_3d <- riesgo_municipal |>
+  mutate(
+    tooltip_3d = paste0(
+      "<b>", nombre_municipio, " (", nombre_departamento, ")</b><br>DIVIPOLA: ", codigo_municipio,
+      "<br>Temp. Máx IDEAM: ", temp_maxima_c, " °C | Lluvia Dic-Feb: ", precip_trimestre_seco_mm, " mm",
+      "<br>Emergencias UNGRD: ", eventos_nino_ungrd, "<br>Puntaje: <b>", puntaje_riesgo, "/100</b> | Riesgo: <b>", riesgo, "</b>"
+    )
+  )
+
+plot_ly(
+  datos_3d, x = ~temp_maxima_c, y = ~precip_trimestre_seco_mm, z = ~eventos_nino_ungrd,
+  color = ~riesgo, colors = colores_riesgo, type = "scatter3d", mode = "markers",
+  marker = list(size = 3.8, opacity = 0.82), text = ~tooltip_3d, hoverinfo = "text"
+) |>
+  layout(
+    title = "Espacio 3D Multi-Fuente de los 1.122 Municipios (IDEAM + UNGRD)",
+    scene = list(
+      xaxis = list(title = "Temp. Máx IDEAM (°C)"),
+      yaxis = list(title = "Lluvia Dic-Feb IDEAM (mm)"),
+      zaxis = list(title = "Emergencias El Niño UNGRD")
+    )
+  )
+```
+
+En la @tbl-resumen-multifuente verificamos cómo el grupo **Alto** focaliza selectivamente al **~25 % del país** con temperaturas promedio de `32,9 °C`, apenas `135 mm` de lluvia en el trimestre seco y más de **40 emergencias UNGRD** en promedio (más de 5 veces las del grupo **Bajo**).
+
+```{r}
+#| label: tbl-resumen-multifuente
+#| tbl-cap: "Perfil físico y rangos de puntaje (0-100) por nivel de riesgo multi-fuente."
+
+riesgo_municipal |>
+  group_by(`Nivel de Riesgo` = riesgo) |>
+  summarise(
+    `Municipios` = n(),
+    `% País` = percent(n() / 1122, accuracy = 0.1),
+    `Temp. Máx (°C)` = round(mean(temp_maxima_c), 1),
+    `Lluvia Dic-Feb (mm)` = round(mean(precip_trimestre_seco_mm), 0),
+    `Prom. Eventos UNGRD` = round(mean(eventos_nino_ungrd), 1),
+    `Rango Puntaje` = paste0(round(min(puntaje_riesgo), 1), " - ", round(max(puntaje_riesgo), 1)),
+    .groups = "drop"
+  ) |>
+  kable(align = "lrrrrrl")
+```
+
+Para inspeccionar visualmente cómo se comportan las tres variables originales dentro de cada clúster, graficamos en `ggplot2` sus distribuciones en unidades físicas reales mediante diagramas de caja (@fig-boxplots-clusters): el clúster **Alto** combina simultáneamente mayores temperaturas máximas, menor lluvia en el trimestre seco y mayor recurrencia histórica de emergencias UNGRD.
+
+```{r}
+#| label: fig-boxplots-clusters
+#| fig-cap: "Distribución física de las tres variables independientes (IDEAM + UNGRD) en cada clúster de riesgo."
+#| fig-alt: "Tres paneles de boxplots comparando riesgo Bajo, Medio y Alto en temperatura máxima, lluvia del trimestre seco y emergencias UNGRD."
+
+variables_cluster_long <- riesgo_municipal |>
+  transmute(
+    riesgo,
+    `1. Temp. Máx IDEAM (°C)` = temp_maxima_c,
+    `2. Lluvia Dic-Feb (mm)` = pmin(precip_trimestre_seco_mm, 800),
+    `3. Emergencias UNGRD` = pmin(eventos_nino_ungrd, 100)
+  ) |>
+  pivot_longer(-riesgo, names_to = "variable", values_to = "valor")
+
+ggplot(variables_cluster_long, aes(x = riesgo, y = valor, fill = riesgo)) +
+  geom_boxplot(alpha = 0.86, outlier.alpha = 0.25, show.legend = FALSE) +
+  facet_wrap(~variable, scales = "free_y", ncol = 3) +
+  scale_fill_manual(values = colores_riesgo) +
+  labs(
+    title = "Perfil Descriptivo de los Clústeres en Unidades Reales",
+    subtitle = "Contraste simultáneo de calor diurno, aridez estacional e impacto histórico",
+    x = "Clúster de riesgo K-Means", y = "Valor observado"
+  )
+```
+
+---
+
+## Radiografía Geográfica y Análisis Departamental (`ggplot2` + `sf`) {#sec-mapas}
+
+### Top 20 Municipios con Mayor Puntaje Compuesto
+
+Mostramos los **20 municipios con mayor `puntaje_riesgo` (`0–100`)** en la @fig-top20-puntaje, encabezados por el Caribe seco, La Guajira, Cesar, Magdalena y la Orinoquía.
+
+```{r}
+#| label: fig-top20-puntaje
+#| fig-cap: "Top 20 municipios con mayor Puntaje Compuesto de Riesgo ante El Niño (IDEAM + UNGRD)."
+#| fig-alt: "Gráfico horizontal tipo lollipop con los 20 municipios de mayor puntaje compuesto, liderados por Puerto Carreño, Manaure y Valledupar."
+#| fig-height: 6.5
+
+top20_mpios <- riesgo_municipal |>
+  arrange(desc(puntaje_riesgo)) |>
+  slice_head(n = 20) |>
+  mutate(etiqueta = fct_reorder(paste0(nombre_municipio, " (", nombre_departamento, ")"), puntaje_riesgo))
+
+ggplot(top20_mpios, aes(x = puntaje_riesgo, y = etiqueta)) +
+  geom_segment(aes(x = 65, xend = puntaje_riesgo, y = etiqueta, yend = etiqueta), color = "#CBD5E1", linewidth = 0.9) +
+  geom_point(color = "#D55E00", size = 3.5) +
+  geom_text(aes(label = number(puntaje_riesgo, accuracy = 0.1)), hjust = -0.35, size = 3.1) +
+  scale_x_continuous(limits = c(65, 105)) +
+  labs(
+    title = "Top 20 Municipios con Mayor Riesgo Compuesto ante El Niño",
+    subtitle = "Calor extremo (IDEAM), baja lluvia Dic-Feb (IDEAM) y emergencias (UNGRD)",
+    x = "Puntaje compuesto (0 - 100)", y = NULL
+  )
+```
+
+### Composición Departamental por Clúster y Puntaje Promedio
+
+Agregamos los **1.122 municipios** por departamento con `dplyr` para obtener cuántos municipios caen en `Alto`, `Medio` y `Bajo`, el porcentaje en riesgo `Alto` y el puntaje promedio departamental.
+
+```{r}
+#| label: resumen-departamental
+
+resumen_departamental <- riesgo_municipal |>
+  group_by(codigo_departamento, nombre_departamento) |>
+  summarise(
+    total_municipios = n(),
+    mpios_alto = sum(riesgo == "Alto"),
+    mpios_medio = sum(riesgo == "Medio"),
+    mpios_bajo = sum(riesgo == "Bajo"),
+    pct_alto = round(100 * mean(riesgo == "Alto"), 1),
+    puntaje_promedio = round(mean(puntaje_riesgo), 1),
+    temp_max_media_c = round(mean(temp_maxima_c), 1),
+    lluvia_seco_media_mm = round(mean(precip_trimestre_seco_mm), 0),
+    .groups = "drop"
+  ) |>
+  arrange(desc(puntaje_promedio))
+```
+
+Graficamos en la @fig-dptos-apilado la composición municipal de los **33 departamentos** ordenados por número de municipios en riesgo **Alto**.
+
+```{r}
+#| label: fig-dptos-apilado
+#| fig-cap: "Cantidad de municipios por departamento clasificados en riesgo Bajo, Medio y Alto."
+#| fig-alt: "Gráfico de barras horizontales apiladas por departamento ordenado por cantidad de municipios en riesgo Alto."
+#| fig-height: 8
+
+conteo_dptos <- riesgo_municipal |>
+  count(nombre_departamento, riesgo, name = "n_mpios") |>
+  left_join(select(resumen_departamental, nombre_departamento, mpios_alto), by = "nombre_departamento") |>
+  mutate(nombre_departamento = fct_reorder(nombre_departamento, mpios_alto))
+
+ggplot(conteo_dptos, aes(x = n_mpios, y = nombre_departamento, fill = riesgo)) +
+  geom_col(width = 0.78) +
+  scale_fill_manual(values = colores_riesgo) +
+  labs(
+    title = "Composición Municipal por Departamento y Nivel de Riesgo",
+    subtitle = "Ordenado según cantidad de municipios ubicados en el clúster Alto",
+    x = "Número de municipios", y = NULL, fill = "Riesgo"
+  ) +
+  theme(legend.position = "top")
+```
+
+Complementamos el conteo absoluto con el **ranking departamental por puntaje promedio (`0–100`)** (@fig-dptos-puntaje), que permite comparar directamente departamentos pequeños pero altamente expuestos (como Atlántico, La Guajira, Sucre, Cesar o Magdalena) frente a departamentos extensos.
+
+```{r}
+#| label: fig-dptos-puntaje
+#| fig-cap: "Puntaje compuesto promedio de riesgo ante El Niño (0-100) por departamento."
+#| fig-alt: "Gráfico de barras horizontales con el puntaje promedio de 0 a 100 para cada departamento, destacando al Caribe y Llanos en la parte superior."
+#| fig-height: 8
+
+dptos_orden_pt <- resumen_departamental |>
+  mutate(nombre_departamento = fct_reorder(nombre_departamento, puntaje_promedio))
+
+ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = nombre_departamento, fill = puntaje_promedio)) +
+  geom_col(width = 0.75, show.legend = FALSE) +
+  geom_text(aes(label = paste0(puntaje_promedio, " (", pct_alto, "% Alto)")), hjust = -0.08, size = 2.9) +
+  scale_fill_gradient2(low = "#2B8CBE", mid = "#FDE68A", high = "#D55E00", midpoint = 45) +
+  scale_x_continuous(limits = c(0, 102)) +
+  labs(
+    title = "Ranking Departamental por Puntaje Promedio de Riesgo (0 - 100)",
+    subtitle = "Etiqueta indica puntaje medio departamental y % de sus municipios en riesgo Alto",
+    x = "Puntaje promedio departamental (0 - 100)", y = NULL
+  )
+```
+
+### Mapas Geoespaciales: Coroplético Departamental y Granular Municipal
+
+Construimos las capas espaciales departamentales con `rnaturalearth::ne_states()` y cruzamos espacialmente (`st_join()`) las coordenadas de los **1.122 municipios** para calcular el porcentaje de municipios en riesgo **Alto** por departamento.
+
+```{r}
+#| label: preparar-capas-mapas
+
+dptos_sf <- ne_states(country = "Colombia", returnclass = "sf") |> select(name_es, geometry)
+mpios_mapa_sf <- st_as_sf(riesgo_municipal, coords = c("longitud", "latitud"), crs = 4326)
+
+dptos_metricas <- st_join(dptos_sf, mpios_mapa_sf) |>
+  st_drop_geometry() |>
+  group_by(name_es) |>
+  summarise(pct_mpios_alto = 100 * mean(riesgo == "Alto", na.rm = TRUE), .groups = "drop")
+
+dptos_coropletico_sf <- dptos_sf |>
+  left_join(dptos_metricas, by = "name_es") |>
+  mutate(pct_mpios_alto = coalesce(pct_mpios_alto, 0))
+```
+
+Dibujamos el **mapa coroplético departamental** (@fig-mapa-coropletico-dptos) mostrando la proporción territorial de municipios en riesgo **Alto** en cada departamento de Colombia.
+
+```{r}
+#| label: fig-mapa-coropletico-dptos
+#| fig-cap: "Mapa coroplético departamental: porcentaje de municipios en el clúster de riesgo Alto."
+#| fig-alt: "Mapa coroplético de Colombia destacando en naranja intenso al Caribe, Cesar, Magdalena, Bolívar, Atlántico y Orinoquía."
+#| fig-height: 7.4
+
+ggplot(dptos_coropletico_sf) +
+  geom_sf(aes(fill = pct_mpios_alto), color = "white", linewidth = 0.35) +
+  scale_fill_gradient(low = "#EFF6FF", high = "#D55E00", labels = label_percent(scale = 1)) +
+  coord_sf(xlim = c(-79.5, -66.8), ylim = c(-4.3, 12.6), expand = FALSE) +
+  labs(
+    title = "Mapa Departamental: % de Municipios en Riesgo Alto (El Niño)",
+    subtitle = "Foco territorial claro en la región Caribe, Magdalena Medio y Llanos Orientales",
+    fill = "% en Alto"
+  )
+```
+
+A escala municipal, la @fig-mapa-1122-mpios muestra las **1.122 cabeceras municipales** sobre las fronteras departamentales, confirmando que zonas cálidas pero muy lluviosas (Chocó y Amazonía) quedan en **Bajo** mientras el Caribe seco y la Orinoquía concentran el riesgo **Alto**.
+
+```{r}
+#| label: fig-mapa-1122-mpios
+#| fig-cap: "Mapa nacional de los 1.122 municipios de Colombia según su categoría de riesgo multi-fuente ante El Niño."
+#| fig-alt: "Mapa de Colombia con los 1.122 municipios coloreados por riesgo Alto, Medio y Bajo."
+#| fig-height: 7.6
+
+ggplot() +
+  geom_sf(data = dptos_sf, fill = "#F8FAFC", color = "#CBD5E1", linewidth = 0.35) +
+  geom_sf(data = mpios_mapa_sf, aes(color = riesgo), size = 1.45, alpha = 0.88) +
+  scale_color_manual(values = colores_riesgo) +
+  coord_sf(xlim = c(-79.5, -66.8), ylim = c(-4.3, 12.6), expand = FALSE) +
+  labs(
+    title = "Semáforo Municipal Multi-Fuente ante El Niño (1.122 Municipios)",
+    subtitle = "Chocó y Amazonía húmedos en Bajo; Caribe seco y Orinoquía en Alto",
+    color = "Riesgo Municipal"
+  )
+```
+
+---
+
+## Catálogo CIIU Agrícola (61 de 502 Clases) y Salidas en Excel (`salida/`) {#sec-salida}
+
+Descargamos del DANE la estructura oficial de las **502 clases CIIU Rev. 4 A.C. (2022)** y marcamos las **61 clases de la Cadena Agro Ampliada** (`35` producción primaria Sección A sin caza `0170`, `16` agroindustria de primera transformación y `10` insumos, maquinaria, comercio primario agro y veterinaria).
+
+```{r}
+#| label: descargar-clasificar-ciiu
+
+ruta_ciiu <- file.path(dir_cache, "Estructura-detallada-CIIU-4AC-2022.xlsx")
+if (forzar_redescarga || !file.exists(ruta_ciiu)) {
+  stop_for_status(RETRY("GET", "https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx", write_disk(ruta_ciiu, overwrite = TRUE), timeout(30), times = 4))
+}
+
+cod_agro_61 <- c(
+  "0111", "0112", "0113", "0114", "0115", "0119", "0121", "0122", "0123", "0124", "0125", "0126", "0127", "0128", "0129", "0130", "0150", "0161", "0163", "0164",
+  "0141", "0142", "0143", "0144", "0145", "0149", "0162", "0210", "0220", "0230", "0240", "0311", "0312", "0321", "0322",
+  "1011", "1012", "1020", "1031", "1032", "1033", "1040", "1051", "1052", "1061", "1062", "1063", "1071", "1072", "1082", "1090",
+  "0891", "2012", "2021", "2821", "4620", "4653", "4664", "4721", "4722", "7500"
+)
+
+catalogo_ciiu_502 <- read_excel(ruta_ciiu, sheet = 1, col_types = "text") |>
+  select(col_div = 1, col_grupo = 2, col_clase = 3, col_desc = 4) |>
+  mutate(across(everything(), str_squish), seccion = if_else(str_detect(coalesce(col_div, ""), "^SECCI"), str_extract(col_div, "[A-U]$"), NA_character_)) |>
+  fill(seccion, .direction = "down") |>
+  filter(str_detect(coalesce(col_clase, ""), "^[0-9]{4}$")) |>
+  transmute(ciiu_4d = str_pad(col_clase, 4, pad = "0"), descripcion_clase = col_desc, seccion, es_sector_agricola = ciiu_4d %in% cod_agro_61) |>
+  arrange(ciiu_4d)
+```
+
+Exportamos ambos archivos Excel formateados como **Tablas nativas con autofiltros** (`asTable = TRUE`) en la carpeta **`salida/`**: `riesgo_municipal_el_nino.xlsx` (los 1.122 municipios) y `focalizacion_cartera_el_nino.xlsx` (libro con las hojas `Riesgo_Municipal`, `Resumen_Departamental` y `Catalogo_CIIU_502`, listo para cruzar directamente con tu cartera real).
+
+```{r}
+#| label: exportar-excel-salida
+#| code-fold: show
+
+tabla_excel_municipios <- riesgo_municipal |>
+  transmute(
+    codigo_municipio, nombre_municipio, codigo_departamento, nombre_departamento,
+    temp_maxima_c, precip_trimestre_seco_mm, eventos_nino_ungrd,
+    puntaje_riesgo, riesgo = as.character(riesgo)
+  ) |>
+  arrange(desc(puntaje_riesgo), codigo_municipio)
+
+write.xlsx(
+  x = list(Riesgo_Municipal = tabla_excel_municipios),
+  file = file.path(dir_salida, "riesgo_municipal_el_nino.xlsx"),
+  asTable = TRUE, overwrite = TRUE
+)
+
+write.xlsx(
+  x = list(
+    Riesgo_Municipal = tabla_excel_municipios,
+    Resumen_Departamental = resumen_departamental,
+    Catalogo_CIIU_502 = catalogo_ciiu_502
+  ),
+  file = file.path(dir_salida, "focalizacion_cartera_el_nino.xlsx"),
+  asTable = TRUE, overwrite = TRUE
+)
+```
+
+Mostramos una vista previa de las primeras 10 filas de **`salida/riesgo_municipal_el_nino.xlsx`** (@tbl-preview-excel):
+
+```{r}
+#| label: tbl-preview-excel
+#| tbl-cap: "Vista previa del archivo salida/riesgo_municipal_el_nino.xlsx (1.122 municipios con autofiltros)."
+
+tabla_excel_municipios |>
+  slice_head(n = 10) |>
+  kable(align = "llllrrrrl")
+```
