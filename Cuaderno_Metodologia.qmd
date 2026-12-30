@@ -86,14 +86,14 @@ En la @tbl-fuentes-oficiales se consolidan los enlaces directos (ficha pública 
 | **UNGRD** | Consolidado de Emergencias 2023–2024 | `rgre-6ak4` | Historial municipal de eventos El Niño (2023–2024) | [Ficha datos.gov.co](https://www.datos.gov.co/d/rgre-6ak4) · [API JSON](https://www.datos.gov.co/resource/rgre-6ak4.json) |
 | **UNGRD** | Consolidado de Emergencias V2 (2025+) | `2343-nuqp` | Historial reciente de eventos El Niño (2025–2026) | [Ficha datos.gov.co](https://www.datos.gov.co/d/2343-nuqp) · [API JSON](https://www.datos.gov.co/resource/2343-nuqp.json) |
 | **DANE** | Estructura Detallada CIIU Rev. 4 A.C. (2022) | `.xlsx` oficial | Catálogo oficial de las 502 clases para delimitar el sector agrícola | [Excel oficial DANE](https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx) |
-| **Natural Earth** | Límites Departamentales de Colombia (`rnaturalearth`) | `ne_states` | Polígonos base para mapas coropléticos y municipales en `ggplot2` | [Natural Earth](https://www.naturalearthdata.com/) |
+| **geoBoundaries** | Límites Departamentales de Colombia (ADM1) | `COL/ADM1` | Polígonos base de los 33 departamentos para mapas en `ggplot2` + `sf` | [API geoBoundaries](https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/) |
 
 Inventario oficial de fuentes abiertas y enlaces directos consumidos por el cuaderno.
 :::
 
 ### Carga de Librerías y Estilo Gráfico
 
-Cargamos `tidyverse` (`dplyr`, `tidyr`, `ggplot2`, `stringr`, `forcats`, `tibble`), `httr` y `jsonlite` para descargar las APIs de `datos.gov.co` y del DANE, `sf` y `rnaturalearth` para asignación espacial y mapas, `cluster` para el cálculo de **silueta**, `plotly` para el **gráfico de dispersión 3D** y `openxlsx` para exportar libros de Excel filtrables.
+Cargamos `tidyverse` (`dplyr`, `tidyr`, `ggplot2`, `stringr`, `forcats`, `tibble`), `httr` y `jsonlite` para descargar las APIs de `datos.gov.co`, `geoBoundaries` y el DANE, `sf` para asignación espacial y mapas, `cluster` para el cálculo de **silueta**, `plotly` para el **gráfico de dispersión 3D** y `openxlsx` para exportar libros de Excel filtrables.
 
 ```{r}
 #| label: cargar-librerias
@@ -105,7 +105,6 @@ library(jsonlite)
 library(readxl)
 library(arrow)
 library(sf)
-library(rnaturalearth)
 library(cluster)
 library(plotly)
 library(openxlsx)
@@ -664,21 +663,27 @@ ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = nombre_departamento, fill =
 
 ### Mapas Geoespaciales: Coroplético Departamental y Granular Municipal
 
-Construimos las capas espaciales departamentales con `rnaturalearth::ne_states()` y cruzamos espacialmente (`st_join()`) las coordenadas de los **1.122 municipios** para calcular el porcentaje de municipios en riesgo **Alto** por departamento.
+Construimos las capas espaciales departamentales descargando el GeoJSON simplificado de los **33 departamentos de Colombia** desde `geoBoundaries` vía `httr` y cruzamos espacialmente (`st_join()`) las coordenadas de los **1.122 municipios** para calcular el porcentaje de municipios en riesgo **Alto** por departamento.
 
 ```{r}
 #| label: preparar-capas-mapas
 
-dptos_sf <- ne_states(country = "Colombia", returnclass = "sf") |> select(name_es, geometry)
+ruta_geojson <- file.path(dir_cache, "colombia_dptos_adm1.geojson")
+if (forzar_redescarga || !file.exists(ruta_geojson)) {
+  meta_gb <- fromJSON(content(RETRY("GET", "https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/", timeout(20), times = 4), as = "text", encoding = "UTF-8"))
+  stop_for_status(RETRY("GET", meta_gb$simplifiedGeometryGeoJSON, write_disk(ruta_geojson, overwrite = TRUE), timeout(25), times = 4))
+}
+
+dptos_sf <- st_read(ruta_geojson, quiet = TRUE) |> select(shapeName, geometry)
 mpios_mapa_sf <- st_as_sf(riesgo_municipal, coords = c("longitud", "latitud"), crs = 4326)
 
 dptos_metricas <- st_join(dptos_sf, mpios_mapa_sf) |>
   st_drop_geometry() |>
-  group_by(name_es) |>
+  group_by(shapeName) |>
   summarise(pct_mpios_alto = 100 * mean(riesgo == "Alto", na.rm = TRUE), .groups = "drop")
 
 dptos_coropletico_sf <- dptos_sf |>
-  left_join(dptos_metricas, by = "name_es") |>
+  left_join(dptos_metricas, by = "shapeName") |>
   mutate(pct_mpios_alto = coalesce(pct_mpios_alto, 0))
 ```
 
