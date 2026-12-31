@@ -24,28 +24,28 @@ execute:
   message: false
 ---
 
-## Marco Conceptual: Tres Fuentes Independientes y Silueta `> 0.50` {#sec-intro}
+## Marco conceptual {#sec-intro}
 
-Para evaluar con rigor el riesgo municipal del **Fenómeno de El Niño** sin redundancia entre variables, integramos **tres dimensiones físicas e históricas independientes** sobre los **1.122 municipios de Colombia (`DIVIPOLA`)**, seleccionadas por su vínculo directo con el deterioro del flujo de caja agropecuario:
+Para medir el riesgo del Fenómeno de El Niño en los 1.122 municipios de Colombia (`DIVIPOLA`) sin repetir información, combinamos tres señales distintas que golpean directamente los ingresos del campo:
 
-1. **Estrés térmico diurno (`IDEAM`, 929 estaciones):** Temperatura máxima media del trimestre seco crítico de El Niño (diciembre–enero–febrero, en °C). *¿Por qué se selecciona?* Los picos de calor diurno aceleran la pérdida de humedad del suelo, afectan la floración y llenado de grano y generan estrés calórico en ganadería.
-2. **Déficit hídrico / aridez (`IDEAM`, 5.458 estaciones):** Precipitación acumulada del mismo trimestre seco Dic–Ene–Feb (en mm, invertida para que menos lluvia implique mayor riesgo). *¿Por qué se selecciona?* Permite separar zonas **cálidas y húmedas** (como Chocó o Amazonía, donde llueve todo el año) de regiones **cálidas y secas** (Caribe, valles interandinos y Orinoquía), donde el déficit de lluvia seca cultivos y pasturas.
-3. **Impacto histórico observado (`UNGRD`, 2019–2026):** Emergencias oficiales registradas únicamente por los **cuatro eventos núcleo de El Niño** —**sequías**, **desabastecimiento/racionamiento de agua**, **incendios vegetales** y **heladas**:
-   - *Sequías y desabastecimiento/racionamiento:* reflejan el agotamiento real de fuentes de riego, acueductos rurales y abrevaderos.
-   - *Incendios forestales y de cobertura vegetal:* miden la pérdida física directa de pasturas, cultivos y bosques por resequedad extrema.
-   - *Heladas en zonas altas:* durante El Niño disminuye la nubosidad nocturna en altiplanos (Boyacá, Cundinamarca, Nariño y Santanderes); sin esa "cobija" de nubes ocurre **enfriamiento radiativo** bajo `0 °C` en la madrugada, quemando papa, hortalizas, flores y pastos lecheros.
-   - *(Criterio de exclusión: se excluyen vendavales e inundaciones porque en Colombia responden principalmente a tormentas convectivas de temporadas lluviosas y La Niña, manteniendo pura la señal de El Niño).*
+1. Calor durante el día (`IDEAM`, 929 estaciones): temperatura máxima promedio en los meses más secos de El Niño (diciembre, enero y febrero, en °C). Cuando el calor sube demasiado, el suelo pierde agua más rápido, los cultivos sufren durante la floración y el ganado reduce su producción de leche y carne.
+2. Escasez de lluvia (`IDEAM`, 5.458 estaciones): lluvia acumulada en esos mismos tres meses (en mm), invertida para que menos lluvia represente más riesgo. Esto permite distinguir zonas cálidas pero muy lluviosas (como Chocó o la Amazonía, donde llueve casi todo el año) de regiones cálidas y secas (como el Caribe, los valles interandinos y los Llanos), donde la falta de agua seca pasturas y cosechas.
+3. Emergencias ya ocurridas (`UNGRD`, 2019 a 2026): reportes oficiales de los cuatro eventos típicos de El Niño, que son sequías, desabastecimiento o racionamiento de agua, incendios de cobertura vegetal y heladas.
+   - Las sequías y el desabastecimiento muestran cuándo se secan los acueductos rurales, los distritos de riego y los abrevaderos.
+   - Los incendios forestales y vegetales reflejan pérdida directa de pastos, cultivos y bosques por resequedad extrema.
+   - Las heladas aparecen en zonas altas (Boyacá, Cundinamarca, Nariño y los Santanderes) porque durante El Niño hay menos nubes en la noche; sin esa capa de nubes, el calor del suelo se escapa rápido y la temperatura de la madrugada cae bajo `0 °C`, quemando papa, hortalizas, flores y pastos de lechería.
+   - Dejamos por fuera vendavales e inundaciones porque en Colombia suelen venir de tormentas de temporada lluviosa o de La Niña, así que incluirlos mezclaría otros fenómenos con la señal de El Niño.
 
 ::: {.callout-note}
-## Arquitectura en Dos Capas: Calibración Estructural (`k = 4`) + Monitoreo `3σ` en Vivo
+## Cómo se divide el modelo: base estructural y monitoreo reciente
 
-1. **Capa Estructural (`k = 4`, Silueta `>= 0.50`):** sintetizamos las tres fuentes históricas independientes (`|r| < 0.20`) en un **Puntaje Compuesto (`0–100`)** y aplicamos **K-Means (`k = 4`)** para separar limpiamente **`Bajo`**, **`Medio`**, **`Alto`** y **`Muy Alto`** con silueta promedio `>= 0.50`.
-2. **Capa de Monitoreo en Tiempo Real (`57sv-p2fu`, umbral `3σ`):** a partir de los 12 meses históricos del IDEAM (`nsz2-kzcq`) calibramos el umbral $\mu_{\text{hist}} + 3\sigma_{\text{hist}}$ de cada municipio y evaluamos las temperaturas máximas recientes de las estaciones automáticas (`57sv-p2fu`); cuando un municipio supera `+3σ`, dispara alerta extrema y escala `+1` nivel en **`riesgo_monitoreado`**.
+1. Base estructural (`k = 4`, silueta `>= 0.50`): resumimos las tres señales históricas en un puntaje de 0 a 100 y agrupamos los municipios con K-Means en cuatro niveles (`Bajo`, `Medio`, `Alto` y `Muy Alto`), asegurando que los grupos queden bien separados (silueta promedio `>= 0.50`).
+2. Monitoreo reciente (`57sv-p2fu`, umbral de `3σ`): con los 12 promedios mensuales históricos del IDEAM (`nsz2-kzcq`) calculamos el límite habitual de cada municipio ($\mu_{\text{hist}} + 3\sigma_{\text{hist}}$) y lo comparamos con las temperaturas máximas registradas en los últimos días por las estaciones automáticas (`57sv-p2fu`). Si un municipio supera ese límite, activa una alerta extrema y sube un nivel en `riesgo_monitoreado`.
 :::
 
-### Arquitectura de Datos, Preparación y Modelamiento {#sec-arquitectura}
+### Arquitectura de datos, preparación y modelamiento {#sec-arquitectura}
 
-El siguiente diagrama de arquitectura resume de extremo a extremo **qué fuentes oficiales se consumen vía `httr`**, **cómo se limpian, reconcilian y estandarizan los datos** (`tidyverse` + `sf`) y **cómo se construyen el índice compuesto, el modelo K-Means validado por silueta (`> 0.50`) y los archivos Excel finales en `salida/`**:
+El diagrama resume qué fuentes oficiales descargamos con `httr`, cómo limpiamos y cruzamos los datos con `tidyverse` y `sf`, cómo construimos el puntaje y los cuatro grupos de riesgo, y qué archivos de Excel quedan guardados en `salida/`:
 
 ```{mermaid}
 %%| label: fig-arquitectura
@@ -79,27 +79,27 @@ flowchart TD
     F4 --> P4 --> O2
 ```
 
-En la @tbl-fuentes-oficiales se consolidan los enlaces directos (ficha pública y endpoint/archivo consumido vía `httr`) de cada una de las fuentes oficiales utilizadas en este cuaderno:
+En la @tbl-fuentes-oficiales están los enlaces directos a la ficha pública y al servicio de datos que consulta este cuaderno:
 
 ::: {#tbl-fuentes-oficiales}
 
-| Entidad | Conjunto de Datos | ID / Recurso | Rol en el Modelo | Enlaces Oficiales |
+| Entidad | Conjunto de datos | ID / Recurso | Para qué se usa | Enlaces oficiales |
 | :--- | :--- | :---: | :--- | :--- |
-| **DANE** | DIVIPOLA — Códigos Municipales | `gdxc-w37w` | Maestro oficial de los 1.122 municipios y coordenadas geográficas | [Ficha datos.gov.co](https://www.datos.gov.co/d/gdxc-w37w) · [API JSON](https://www.datos.gov.co/resource/gdxc-w37w.json) |
-| **IDEAM** | Normales Climatológicas de Colombia (1991–2020) | `nsz2-kzcq` | Línea base histórica: Temp. Máx 12 meses (umbral `3σ`) y lluvia Dic–Feb | [Ficha datos.gov.co](https://www.datos.gov.co/d/nsz2-kzcq) · [API JSON](https://www.datos.gov.co/resource/nsz2-kzcq.json) |
-| **IDEAM** | Datos de Estaciones Automáticas y de Terceros (Tiempo Real) | `57sv-p2fu` | Monitoreo reciente (últimos 30 días) de temperatura máxima para alertas `3σ` | [Ficha datos.gov.co](https://www.datos.gov.co/d/57sv-p2fu) · [API JSON](https://www.datos.gov.co/resource/57sv-p2fu.json) |
-| **UNGRD** | Consolidado de Emergencias 2019–2022 | `wwkg-r6te` | Historial municipal de eventos El Niño (2019–2022) | [Ficha datos.gov.co](https://www.datos.gov.co/d/wwkg-r6te) · [API JSON](https://www.datos.gov.co/resource/wwkg-r6te.json) |
-| **UNGRD** | Consolidado de Emergencias 2023–2024 | `rgre-6ak4` | Historial municipal de eventos El Niño (2023–2024) | [Ficha datos.gov.co](https://www.datos.gov.co/d/rgre-6ak4) · [API JSON](https://www.datos.gov.co/resource/rgre-6ak4.json) |
-| **UNGRD** | Consolidado de Emergencias V2 (2025+) | `2343-nuqp` | Historial reciente de eventos El Niño (2025–2026) | [Ficha datos.gov.co](https://www.datos.gov.co/d/2343-nuqp) · [API JSON](https://www.datos.gov.co/resource/2343-nuqp.json) |
-| **DANE** | Estructura Detallada CIIU Rev. 4 A.C. (2022) | `.xlsx` oficial | Catálogo oficial de las 502 clases para delimitar el sector agrícola | [Excel oficial DANE](https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx) |
-| **geoBoundaries** | Límites Departamentales de Colombia (ADM1) | `COL/ADM1` | Polígonos base de los 33 departamentos para mapas en `ggplot2` + `sf` | [API geoBoundaries](https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/) |
+| DANE | DIVIPOLA: códigos municipales | `gdxc-w37w` | Listado oficial de los 1.122 municipios y sus coordenadas | [Ficha datos.gov.co](https://www.datos.gov.co/d/gdxc-w37w) · [API JSON](https://www.datos.gov.co/resource/gdxc-w37w.json) |
+| IDEAM | Normales climatológicas de Colombia (1991 a 2020) | `nsz2-kzcq` | Referencia histórica: temperatura máxima de 12 meses (umbral `3σ`) y lluvia de diciembre a febrero | [Ficha datos.gov.co](https://www.datos.gov.co/d/nsz2-kzcq) · [API JSON](https://www.datos.gov.co/resource/nsz2-kzcq.json) |
+| IDEAM | Estaciones automáticas y de terceros (tiempo real) | `57sv-p2fu` | Temperatura máxima de los últimos 30 días para detectar alertas `3σ` | [Ficha datos.gov.co](https://www.datos.gov.co/d/57sv-p2fu) · [API JSON](https://www.datos.gov.co/resource/57sv-p2fu.json) |
+| UNGRD | Consolidado de emergencias 2019 a 2022 | `wwkg-r6te` | Historial municipal de eventos de El Niño (2019 a 2022) | [Ficha datos.gov.co](https://www.datos.gov.co/d/wwkg-r6te) · [API JSON](https://www.datos.gov.co/resource/wwkg-r6te.json) |
+| UNGRD | Consolidado de emergencias 2023 a 2024 | `rgre-6ak4` | Historial municipal de eventos de El Niño (2023 a 2024) | [Ficha datos.gov.co](https://www.datos.gov.co/d/rgre-6ak4) · [API JSON](https://www.datos.gov.co/resource/rgre-6ak4.json) |
+| UNGRD | Consolidado de emergencias V2 (2025+) | `2343-nuqp` | Historial reciente de eventos de El Niño (2025 a 2026) | [Ficha datos.gov.co](https://www.datos.gov.co/d/2343-nuqp) · [API JSON](https://www.datos.gov.co/resource/2343-nuqp.json) |
+| DANE | Estructura detallada CIIU Rev. 4 A.C. (2022) | `.xlsx` oficial | Catálogo de 502 actividades económicas para identificar el sector agrícola | [Excel oficial DANE](https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx) |
+| geoBoundaries | Límites departamentales de Colombia (ADM1) | `COL/ADM1` | Contornos de los 33 departamentos para los mapas en `ggplot2` y `sf` | [API geoBoundaries](https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/) |
 
-Inventario oficial de fuentes abiertas y enlaces directos consumidos por el cuaderno.
+Fuentes abiertas oficiales consultadas en el cuaderno.
 :::
 
-### Carga de Librerías y Estilo Gráfico
+### Carga de librerías y estilo gráfico
 
-Cargamos `tidyverse` (`dplyr`, `tidyr`, `ggplot2`, `stringr`, `forcats`, `tibble`), `httr` y `jsonlite` para descargar las APIs de `datos.gov.co`, `geoBoundaries` y el DANE, `sf` para asignación espacial y mapas, `cluster` para el cálculo de **silueta**, `plotly` para el **gráfico de dispersión 3D** y `openxlsx` para exportar libros de Excel filtrables.
+Cargamos los paquetes necesarios: `tidyverse` para transformar datos y graficar, `httr` y `jsonlite` para descargar los datos abiertos, `sf` para cruzar ubicaciones y dibujar mapas, `cluster` para calcular la silueta, `plotly` para el gráfico 3D interactivo y `openxlsx` para exportar los resultados a Excel.
 
 ```{r}
 #| label: cargar-librerias
@@ -127,9 +127,9 @@ theme_set(
 )
 ```
 
-### Parámetros Editables y Carpeta `salida/`
+### Parámetros editables y carpeta `salida/`
 
-Definimos la ventana histórica de la UNGRD (`2019–2026`), el umbral mínimo de silueta (`0.50`), la semilla aleatoria para reproducibilidad, la creación de `salida/` y una paleta accesible *Okabe-Ito*.
+Aquí fijamos las reglas que puedes ajustar si quieres recalibrar el análisis: el periodo de emergencias de la UNGRD (`2019` a `2026`), la ventana de monitoreo reciente (`30` días), el mínimo de silueta (`0.50`), el umbral de alerta (`3` desviaciones estándar), el número de grupos (`4`), la semilla aleatoria para repetir siempre el mismo resultado y la paleta de colores de los gráficos. También creamos la carpeta `salida/`.
 
 ```{r}
 #| label: definir-parametros
@@ -156,13 +156,11 @@ colores_riesgo <- c(
 )
 ```
 
----
+## Descarga y preparación de datos (`DIVIPOLA`, `IDEAM` y `UNGRD`) {#sec-ingesta}
 
-## Ingesta Multi-Fuente: `DIVIPOLA`, `IDEAM` y `UNGRD` (`httr` + `dplyr`) {#sec-ingesta}
+### Listado oficial de los 1.122 municipios (`DIVIPOLA`)
 
-### Maestro Oficial de los 1.122 Municipios (`DIVIPOLA`)
-
-Descargamos mediante `httr::RETRY()` el maestro oficial `DIVIPOLA` del DANE (`gdxc-w37w`) en `datos.gov.co`, guardando una copia local en `salida/cache_api/`.
+Descargamos con `httr::RETRY()` la tabla oficial `DIVIPOLA` del DANE (`gdxc-w37w`) desde `datos.gov.co` y guardamos una copia local en `salida/cache_api/` para no depender de repetir la consulta en cada ejecución.
 
 ```{r}
 #| label: descargar-divipola
@@ -183,7 +181,7 @@ if (!forzar_redescarga && file.exists(ruta_cache_div)) {
 }
 ```
 
-Formateamos `codigo_municipio` siempre como **texto exacto de 5 dígitos** (`"05001"`), `codigo_departamento` como **texto de 2 dígitos** (`"05"`), convertimos las coordenadas con coma decimal a numéricas y creamos nombres normalizados para conciliación.
+Guardamos `codigo_municipio` siempre como texto de 5 dígitos (`"05001"`) y `codigo_departamento` como texto de 2 dígitos (`"05"`) para no perder los ceros iniciales. Además, cambiamos las comas decimales de las coordenadas por puntos y limpiamos tildes y signos en los nombres para cruzar bien las tablas.
 
 ```{r}
 #| label: limpiar-divipola
@@ -203,9 +201,9 @@ divipola_maestro <- divipola_crudo |>
   arrange(codigo_municipio)
 ```
 
-### Fuente 1 y 2 (`IDEAM`): Temperatura Máxima y Precipitación en Trimestre Seco
+### Clima histórico del `IDEAM`: calor y lluvia en los meses secos
 
-Consultamos en servidor (`nsz2-kzcq`) las estaciones oficiales del IDEAM de **`TEMPERATURA MÁXIMA`** (929 estaciones) y **`PRECIPITACIÓN`** (5.458 estaciones) para el trimestre crítico de El Niño (**diciembre–enero–febrero**).
+Consultamos en `nsz2-kzcq` las estaciones del IDEAM con registros de `TEMPERATURA MÁXIMA` (929 estaciones) y `PRECIPITACIÓN` (5.458 estaciones) para los meses más secos de El Niño (diciembre, enero y febrero).
 
 ```{r}
 #| label: descargar-ideam-temp-precip
@@ -238,7 +236,7 @@ if (!forzar_redescarga && file.exists(cache_prec)) {
 }
 ```
 
-Validamos coordenadas dentro de Colombia (`lat ∈ [-5, 14]`, `lon ∈ [-82, -66]`), calculamos la temperatura máxima media (°C) y la lluvia acumulada (mm) del trimestre Dic–Ene–Feb, y asignamos a cada uno de los **1.122 municipios** su estación IDEAM más cercana mediante `sf::st_nearest_feature()`.
+Filtramos las coordenadas válidas dentro de Colombia, calculamos el calor promedio (°C) y la lluvia total (mm) de diciembre a febrero en cada estación, y asignamos a cada uno de los 1.122 municipios su estación más cercana con `sf::st_nearest_feature()`.
 
 ```{r}
 #| label: asignar-ideam-1122
@@ -265,9 +263,9 @@ idx_tmax <- st_nearest_feature(mpios_sf, sf_tmax)
 idx_prec <- st_nearest_feature(mpios_sf, sf_prec)
 ```
 
-### Fuente 3 (`UNGRD`): Emergencias Históricas Asociadas a El Niño (2019–2026)
+### Emergencias históricas de la `UNGRD` (2019 a 2026)
 
-Definimos el filtro SoQL en servidor para descargar de las tres series históricas de la **UNGRD** (`wwkg-r6te`, `rgre-6ak4` y `2343-nuqp`) únicamente los cuatro eventos núcleo de El Niño (*sequía, incendio forestal o de cobertura vegetal, desabastecimiento/racionamiento de agua y helada*), excluyendo explícitamente vendavales.
+Descargamos las tres bases históricas de emergencias de la UNGRD (`wwkg-r6te`, `rgre-6ak4` y `2343-nuqp`) filtrando desde el servidor solo los cuatro eventos ligados a El Niño: sequías, incendios forestales o vegetales, desabastecimiento o racionamiento de agua y heladas. Los vendavales quedan excluidos desde la consulta y el filtro final.
 
 ```{r}
 #| label: descargar-ungrd-series
@@ -294,7 +292,7 @@ ungrd_apilado <- bind_rows(
   filter(!str_detect(str_to_upper(evento), "VENDAVAL"))
 ```
 
-Conciliamos los registros UNGRD contra `divipola_maestro` corrigiendo los códigos arrastrados en Excel presentes en `2343-nuqp` (2025+) mediante coincidencia normalizada de departamento y municipio (incluyendo alias comunes como `CALI`, `CARTAGENA`, `CUCUTA` y `BOGOTA D C`), y consolidamos las **3 variables independientes** en `base_multifuente_mpios`.
+Algunos registros recientes de la base `2343-nuqp` (2025 en adelante) traen códigos DIVIPOLA dañados por arrastre automático en Excel. Para no perder esas emergencias, verificamos cada código contra `divipola_maestro` y, cuando no coincide el departamento, lo recuperamos por nombre de departamento y municipio (incluyendo nombres cortos frecuentes como `CALI`, `CARTAGENA`, `CUCUTA` y `BOGOTA D C`).
 
 ```{r}
 #| label: consolidar-3-fuentes
@@ -327,7 +325,7 @@ conteo_ungrd_mpio <- ungrd_apilado |>
   count(codigo_municipio, name = "eventos_nino_ungrd")
 ```
 
-Unimos las tres fuentes sobre los **1.122 municipios** oficiales (`divipola_maestro`) dejando listas las columnas `temp_maxima_c`, `precip_trimestre_seco_mm` y `eventos_nino_ungrd` sin un solo valor faltante (`NA`).
+Juntamos las tres señales sobre los 1.122 municipios oficiales en `base_multifuente_mpios`. Así quedan listas `temp_maxima_c`, `precip_trimestre_seco_mm` y `eventos_nino_ungrd` sin valores faltantes (`NA`).
 
 ```{r}
 #| label: armar-base-multifuente
@@ -342,9 +340,9 @@ base_multifuente_mpios <- divipola_maestro |>
   mutate(eventos_nino_ungrd = coalesce(eventos_nino_ungrd, 0L))
 ```
 
-### Validación de Independencia entre las 3 Fuentes
+### Verificación de que las tres fuentes no repiten información
 
-Comprobamos con un mapa de calor en `ggplot2` (@fig-correlacion-3fuentes) que nuestras tres variables aportan **información genuinamente independiente** (correlación máxima `|r| = 0.17`), eliminando por completo la colinealidad del enfoque de solo temperaturas.
+Antes de combinarlas, revisamos la correlación entre las tres variables en la @fig-correlacion-3fuentes. Como la correlación más alta es de apenas `0.17`, confirmamos que calor, falta de lluvia y emergencias registradas aportan información distinta y se complementan en lugar de duplicarse.
 
 ```{r}
 #| label: fig-correlacion-3fuentes
@@ -373,15 +371,13 @@ ggplot(cor_3f, aes(x = var_x, y = var_y, fill = r)) +
   )
 ```
 
----
+## Puntaje de riesgo (0 a 100), grupos de municipios y cubo 3D {#sec-silueta}
 
-## Puntaje Compuesto (`0–100`), Análisis de Silueta (`> 0.50`) y Cubo 3D {#sec-silueta}
+### Cómo se calcula el puntaje de riesgo
 
-### Construcción del Puntaje Compuesto Multi-Fuente (`0` a `100`)
+El `puntaje_riesgo` para cada municipio $i \in \{1, \dots, 1.122\}$ se arma en tres pasos sencillos:
 
-El cálculo del **`puntaje_riesgo`** para cada municipio $i \in \{1, \dots, 1.122\}$ sigue tres pasos transparentes:
-
-1. **Transformación y estandarización (`Z-score`) en la misma dirección (mayor valor = mayor riesgo):** como las tres variables están en unidades distintas (°C, mm de lluvia y conteo de emergencias), cada una se lleva a media `0` y desviación estándar `1`, aplicando suavizado logarítmico $\ln(1 + x)$ en precipitación y emergencias para amortiguar valores extremos e invirtiendo el signo de la lluvia para medir **aridez**:
+1. Llevar las tres variables a la misma escala y dirección (a mayor valor, mayor riesgo): como mezclamos °C, milímetros de lluvia y número de emergencias, convertimos cada variable a una escala común con media `0` y desviación estándar `1` (puntaje Z) para que ninguna domine solo por tener números más grandes. En lluvia y emergencias aplicamos un logaritmo $\ln(1 + x)$ para que unos pocos municipios con cifras extremas no distorsionen la escala, e invertimos el signo de la lluvia para premiar la escasez de agua:
 
 $$
 z_{1,i} = \frac{T_{\max,i} - \mu_{T_{\max}}}{\sigma_{T_{\max}}}, \qquad
@@ -389,19 +385,19 @@ z_{2,i} = -\frac{\ln(1 + P_{\text{seco},i}) - \mu_{\ln P}}{\sigma_{\ln P}}, \qqu
 z_{3,i} = \frac{\ln(1 + E_{\text{UNGRD},i}) - \mu_{\ln E}}{\sigma_{\ln E}}
 $$ {#eq-z-scores}
 
-2. **Índice compuesto con pesos iguales (`1/3` cada dimensión):** se promedian equitativamente las tres dimensiones estandarizadas de @eq-z-scores:
+2. Promediar las tres señales con el mismo peso (`1/3` cada una) a partir de @eq-z-scores:
 
 $$
 I_i = \frac{z_{1,i} + z_{2,i} + z_{3,i}}{3}
 $$ {#eq-indice-compuesto}
 
-3. **Reescalamiento lineal a escala `0–100` (`puntaje_riesgo`):** mediante normalización Min–Max sobre el universo nacional de los 1.122 municipios (`0` = menor presión combinada; `100` = mayor presión combinada):
+3. Pasar el resultado a una escala fácil de leer de `0` a `100` (`puntaje_riesgo`), donde `0` es el municipio con menor presión combinada del país y `100` el de mayor presión:
 
 $$
 \text{puntaje\_riesgo}_i = 100 \times \frac{I_i - I_{\min}}{I_{\max} - I_{\min}}
 $$ {#eq-puntaje-riesgo}
 
-En el siguiente bloque aplicamos exactamente @eq-indice-compuesto y @eq-puntaje-riesgo y visualizamos la distribución resultante del puntaje compuesto en los 1.122 municipios (@fig-dist-puntaje).
+En el siguiente bloque aplicamos @eq-indice-compuesto y @eq-puntaje-riesgo y graficamos cómo se reparte el puntaje en los 1.122 municipios (@fig-dist-puntaje).
 
 ```{r}
 #| label: fig-dist-puntaje
@@ -427,9 +423,9 @@ ggplot(base_multifuente_mpios, aes(x = puntaje_riesgo)) +
   )
 ```
 
-### Análisis de Silueta (`>= 0.50`) y Selección de 4 Clústeres (`Bajo`, `Medio`, `Alto`, `Muy Alto`)
+### Elección de los cuatro niveles de riesgo y validación por silueta
 
-Evaluamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` calculando el **coeficiente de silueta general promedio** con `cluster::silhouette()`. Seleccionamos **`k = 4`** verificando explícitamente que **supera el criterio `silueta_promedio >= 0.50`** (`0,532 >= 0,50`), separando sin solapamiento los cuatro niveles **`Bajo`**, **`Medio`**, **`Alto`** y **`Muy Alto`**.
+Para agrupar los municipios sin cortes arbitrarios, probamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` y medimos qué tan bien separados quedan los grupos usando la silueta promedio (`cluster::silhouette()`). Elegimos `k = 4` porque cumple el mínimo exigido (`>= 0.50`, con un valor de `0,532`) y nos da cuatro niveles claros: `Bajo`, `Medio`, `Alto` y `Muy Alto`.
 
 ```{r}
 #| label: tbl-silueta-multifuente
@@ -458,7 +454,7 @@ eval_silueta |>
   kable(align = "rrll")
 ```
 
-Graficamos el coeficiente de silueta por `k` frente a la línea umbral **`0.50`** (@fig-silueta-k) destacando la selección de **`k = 4`**.
+En la @fig-silueta-k comparamos la silueta de cada opción frente al mínimo de `0.50`, destacando `k = 4`.
 
 ```{r}
 #| label: fig-silueta-k
@@ -478,7 +474,7 @@ ggplot(eval_silueta, aes(x = factor(k), y = silueta_promedio, fill = k == k_opti
   )
 ```
 
-Ajustamos el modelo final `k = 4`, ordenamos los centroides de menor a mayor puntaje para etiquetar **`Bajo` < `Medio` < `Alto` < `Muy Alto`** y guardamos la silueta individual de cada municipio.
+Ajustamos el modelo final con `k = 4`, ordenamos los grupos de menor a mayor puntaje para nombrarlos `Bajo`, `Medio`, `Alto` y `Muy Alto`, y guardamos la silueta individual de cada municipio.
 
 ```{r}
 #| label: ajustar-kmeans-final
@@ -503,7 +499,7 @@ riesgo_municipal <- base_multifuente_mpios |>
   select(-cluster_raw)
 ```
 
-En la @fig-perfil-silueta visualizamos el perfil individual de silueta de los **1.122 municipios** junto con la línea del promedio general (`> 0.50`), confirmando alta cohesión interna en los tres niveles de riesgo.
+La @fig-perfil-silueta muestra la silueta individual de cada uno de los 1.122 municipios junto al promedio general (`>= 0.50`), confirmando que los cuatro niveles quedan bien agrupados.
 
 ```{r}
 #| label: fig-perfil-silueta
@@ -526,9 +522,9 @@ ggplot(perfil_sil, aes(x = silueta_individual, y = orden, fill = riesgo)) +
   )
 ```
 
-### Gráfico de Dispersión Tridimensional (3D) con las 3 Fuentes Independientes
+### Gráfico 3D con las tres fuentes reales
 
-Visualizamos ahora dónde cae cada uno de los **1.122 municipios** en el **espacio 3D real de las tres variables independientes**: **Eje X = Temperatura Máxima IDEAM (°C)**, **Eje Y = Precipitación Trimestre Seco IDEAM (mm)** y **Eje Z = Emergencias El Niño UNGRD (2019–2026)** (@fig-dispersion-3d). Puedes rotar libremente el cubo con el mouse y comprobar cómo los municipios de riesgo **Alto** se concentran en la esquina cálida, seca y con alta recurrencia de emergencias.
+En la @fig-dispersion-3d ubicamos los 1.122 municipios en un cubo 3D usando sus valores reales: temperatura máxima del IDEAM en el eje X, lluvia de diciembre a febrero en el eje Y y emergencias de la UNGRD en el eje Z. Puedes girar el cubo con el mouse para ver cómo los municipios `Alto` y `Muy Alto` se agrupan en la esquina más cálida, más seca y con más emergencias.
 
 ```{r}
 #| label: fig-dispersion-3d
@@ -558,7 +554,7 @@ plot_ly(
   )
 ```
 
-En la @tbl-resumen-multifuente verificamos cómo el grupo **Alto** focaliza selectivamente al **~25 % del país** con temperaturas promedio de `32,9 °C`, apenas `135 mm` de lluvia en el trimestre seco y más de **40 emergencias UNGRD** en promedio (más de 5 veces las del grupo **Bajo**).
+En la @tbl-resumen-multifuente se ve el contraste entre los cuatro niveles: a medida que subimos de `Bajo` a `Muy Alto`, la temperatura máxima aumenta, la lluvia del trimestre seco cae y el promedio de emergencias de la UNGRD crece con fuerza.
 
 ```{r}
 #| label: tbl-resumen-multifuente
@@ -578,7 +574,7 @@ riesgo_municipal |>
   kable(align = "lrrrrrl")
 ```
 
-Para inspeccionar visualmente cómo se comportan las tres variables originales dentro de cada clúster, graficamos en `ggplot2` sus distribuciones en unidades físicas reales mediante diagramas de caja (@fig-boxplots-clusters): el clúster **Alto** combina simultáneamente mayores temperaturas máximas, menor lluvia en el trimestre seco y mayor recurrencia histórica de emergencias UNGRD.
+Para ver con más detalle cómo cambian las tres variables originales de un grupo a otro, la @fig-boxplots-clusters muestra sus distribuciones en unidades reales: los niveles `Alto` y `Muy Alto` reúnen más calor diurno, menos lluvia entre diciembre y febrero y más emergencias reportadas.
 
 ```{r}
 #| label: fig-boxplots-clusters
@@ -605,31 +601,29 @@ ggplot(variables_cluster_long, aes(x = riesgo, y = valor, fill = riesgo)) +
   )
 ```
 
----
+## Monitoreo reciente (`57sv-p2fu`) y umbrales históricos de `3σ` {#sec-monitoreo}
 
-## Monitoreo en Tiempo Real (`57sv-p2fu`) y Umbrales Históricos de `3σ` {#sec-monitoreo}
+### Cómo se calculan los umbrales de `3σ` y cuándo sube el riesgo
 
-### Formulación Matemática de los Umbrales de `3σ` y Escalamiento
-
-Para integrar temperaturas recientes **sin descalibrar los 4 clústeres estructurales (`Bajo`, `Medio`, `Alto`, `Muy Alto`)**, calibramos para cada municipio $i$ su línea base térmica usando los **12 promedios mensuales históricos** (`ene`–`dic`) de `TEMPERATURA MÁXIMA` en `nsz2-kzcq` (1991–2020), aplicando un piso técnico de $\sigma \ge 0{,}5\,^\circ\text{C}$ para evitar divisiones por varianzas diminutas en estaciones ecuatoriales:
+Las normales climáticas del IDEAM (`nsz2-kzcq`, 1991 a 2020) son la referencia ideal para saber qué tan expuesto está un municipio históricamente, pero no dicen si hoy está haciendo un calor fuera de lo normal. Para sumar temperaturas recientes sin desajustar los cuatro grupos estructurales (`Bajo`, `Medio`, `Alto` y `Muy Alto`), calculamos para cada municipio $i$ su promedio y su variación mensual normal a partir de los 12 meses históricos (`ene` a `dic`). Fijamos un mínimo de $\sigma \ge 0{,}5\,^\circ\text{C}$ para que en zonas con poca variación a lo largo del año un cambio mínimo de temperatura no dispare falsas alarmas:
 
 $$
 \mu_{\text{hist},i} = \frac{1}{12}\sum_{m=1}^{12} T_{\max,i,m}, \qquad
 \sigma_{\text{hist},i} = \max\!\left(\sqrt{\frac{1}{11}\sum_{m=1}^{12}\left(T_{\max,i,m} - \mu_{\text{hist},i}\right)^2},\; 0{,}5\,^\circ\text{C}\right)
 $$ {#eq-baseline-hist}
 
-Con @eq-baseline-hist fijamos el **umbral histórico de alerta extrema (`3σ`)** y evaluamos el **promedio reciente** $\bar{T}_{\text{reciente},i}$ registrado por las estaciones automáticas del IDEAM (`57sv-p2fu`) en los últimos `r ventana_monitoreo_dias` días:
+Con @eq-baseline-hist definimos el límite de alerta extrema (`3σ`, tres desviaciones estándar por encima de lo habitual) y comparamos ese límite contra la temperatura máxima promedio $\bar{T}_{\text{reciente},i}$ que reportaron las estaciones automáticas del IDEAM (`57sv-p2fu`) en los últimos `r ventana_monitoreo_dias` días:
 
 $$
 \text{Umbral}_{3\sigma,i} = \mu_{\text{hist},i} + 3\,\sigma_{\text{hist},i}, \qquad
 Z_{\text{actual},i} = \frac{\bar{T}_{\text{reciente},i} - \mu_{\text{hist},i}}{\sigma_{\text{hist},i}}
 $$ {#eq-umbral-3sd}
 
-**Regla operativa de monitoreo:** si un municipio cumple $Z_{\text{actual},i} \ge 3{,}0$ ($\bar{T}_{\text{reciente},i} \ge \text{Umbral}_{3\sigma,i}$), activa **`alerta_3sd = "Sí"`** y su **`riesgo_monitoreado` escala +1 nivel** sobre su riesgo estructural (`Bajo → Medio`, `Medio → Alto`, `Alto → Muy Alto`, con tope en `Muy Alto`).
+Cuando un municipio alcanza $Z_{\text{actual},i} \ge 3{,}0$ (es decir, su temperatura reciente iguala o supera su umbral de `3σ`), se enciende `alerta_3sd = "Sí"` y su `riesgo_monitoreado` sube un escalón frente al riesgo estructural (`Bajo` pasa a `Medio`, `Medio` a `Alto` y `Alto` a `Muy Alto`, con tope en `Muy Alto`).
 
-### Cálculo de la Línea Base de 12 Meses y Descarga Reciente (`57sv-p2fu`)
+### Cálculo de la referencia histórica y descarga de temperaturas recientes
 
-Primero calculamos $\mu_{\text{hist}}$, $\sigma_{\text{hist}}$ y el umbral de `3σ` en cada estación de `nsz2-kzcq` mediante `tidyr::pivot_longer()` y `dplyr::summarise()`, asignándolos a los **1.122 municipios**.
+Primero calculamos el promedio histórico, la desviación estándar y el umbral de `3σ` para cada estación de `nsz2-kzcq`, y asignamos esos valores a los 1.122 municipios.
 
 ```{r}
 #| label: calcular-umbrales-historicos
@@ -655,7 +649,7 @@ estaciones_umbral_sf <- ideam_tmax_raw |>
 idx_umbral <- st_nearest_feature(mpios_sf, estaciones_umbral_sf)
 ```
 
-Ahora consultamos vía `httr::RETRY()` las temperaturas máximas recientes de las estaciones automáticas del IDEAM (**`57sv-p2fu`**, ventana dinámica de los últimos `30` días hasta la última fecha observada) agregadas en servidor por estación.
+Ahora descargamos con `httr::RETRY()` la temperatura máxima promedio de los últimos 30 días en cada estación automática del IDEAM (`57sv-p2fu`), calculada directamente en el servidor para aligerar la consulta.
 
 ```{r}
 #| label: descargar-temp-reciente-57sv
@@ -683,7 +677,7 @@ if (!forzar_redescarga && file.exists(cache_57sv)) {
 }
 ```
 
-Asignamos cada municipio a su estación automática `57sv-p2fu` más cercana, calculamos $Z_{\text{actual},i}$ (@eq-umbral-3sd), marcamos qué municipios superan **`+3σ`** y aplicamos el escalamiento operativo de `+1` nivel en **`riesgo_monitoreado`**.
+Asociamos cada municipio a su estación automática más cercana, calculamos cuántas desviaciones estándar se aleja de su normal histórica (@eq-umbral-3sd), marcamos los que superan `+3σ` y actualizamos `riesgo_monitoreado`.
 
 ```{r}
 #| label: aplicar-monitoreo-3sd
@@ -711,9 +705,9 @@ riesgo_municipal <- riesgo_municipal |>
   )
 ```
 
-### Gráfico de Control de Anomalías `3σ` y Municipios en Alerta Reciente
+### Gráfico de control y municipios en alerta reciente
 
-El gráfico de control (@fig-control-3sd) cruza el **puntaje estructural (`0–100`)** frente a la **desviación térmica reciente ($Z_{\text{actual}}$)**. Todos los puntos por encima de la línea roja punteada (**`+3σ`**) son municipios que hoy superan su umbral histórico extremo y activan escalamiento preventivo.
+La @fig-control-3sd cruza el puntaje estructural (eje horizontal) contra la desviación térmica de los últimos días (eje vertical). Cada triángulo por encima de la línea roja punteada (`+3σ`) representa un municipio que hoy rompe su techo histórico y sube un nivel de riesgo preventivo.
 
 ```{r}
 #| label: fig-control-3sd
@@ -734,7 +728,7 @@ ggplot(riesgo_municipal, aes(x = puntaje_riesgo, y = z_anomalia_actual, color = 
   )
 ```
 
-Listamos en la @tbl-alertas-3sd los principales municipios que superan hoy el umbral de **`3σ`**, comparando su temperatura reciente frente a su umbral histórico y mostrando el escalamiento aplicado.
+En la @tbl-alertas-3sd aparecen los 12 municipios con mayor exceso de temperatura reciente por encima de `+3σ`, junto con su límite histórico y el cambio de nivel aplicado.
 
 ```{r}
 #| label: tbl-alertas-3sd
@@ -760,13 +754,11 @@ alertas_3sd_tbl |>
   kable(align = "lllrrrrll")
 ```
 
----
+## Radiografía geográfica y análisis departamental (`ggplot2` + `sf`) {#sec-mapas}
 
-## Radiografía Geográfica y Análisis Departamental (`ggplot2` + `sf`) {#sec-mapas}
+### Los 20 municipios con mayor puntaje compuesto
 
-### Top 20 Municipios con Mayor Puntaje Compuesto
-
-Mostramos los **20 municipios con mayor `puntaje_riesgo` (`0–100`)** en la @fig-top20-puntaje, encabezados por el Caribe seco, La Guajira, Cesar, Magdalena y la Orinoquía.
+La @fig-top20-puntaje muestra los 20 municipios con mayor `puntaje_riesgo`, encabezados por zonas secas del Caribe, La Guajira, Cesar, Magdalena y la Orinoquía.
 
 ```{r}
 #| label: fig-top20-puntaje
@@ -791,9 +783,9 @@ ggplot(top20_mpios, aes(x = puntaje_riesgo, y = etiqueta)) +
   )
 ```
 
-### Composición Departamental por Clúster y Puntaje Promedio
+### Composición por departamento y puntaje promedio
 
-Agregamos los **1.122 municipios** por departamento con `dplyr` para obtener cuántos municipios caen en `Alto`, `Medio` y `Bajo`, el porcentaje en riesgo `Alto` y el puntaje promedio departamental.
+Resumimos los 1.122 municipios por departamento para ver cuántos quedan en `Muy Alto`, `Alto`, `Medio` y `Bajo`, cuántos tienen alerta reciente de `3σ`, qué porcentaje suma `Alto` y `Muy Alto`, y cuál es el puntaje promedio departamental.
 
 ```{r}
 #| label: resumen-departamental
@@ -814,7 +806,7 @@ resumen_departamental <- riesgo_municipal |>
   arrange(desc(puntaje_promedio))
 ```
 
-Graficamos en la @fig-dptos-apilado la composición municipal de los **33 departamentos** ordenados por número de municipios en riesgo **Alto**.
+La @fig-dptos-apilado muestra cuántos municipios de cada nivel tiene cada uno de los 33 departamentos, ordenados según la suma de municipios en `Alto` y `Muy Alto`.
 
 ```{r}
 #| label: fig-dptos-apilado
@@ -838,7 +830,7 @@ ggplot(conteo_dptos, aes(x = n_mpios, y = nombre_departamento, fill = riesgo)) +
   theme(legend.position = "top")
 ```
 
-Complementamos el conteo absoluto con el **ranking departamental por puntaje promedio (`0–100`)** (@fig-dptos-puntaje), que permite comparar directamente departamentos pequeños pero altamente expuestos (como Atlántico, La Guajira, Sucre, Cesar o Magdalena) frente a departamentos extensos.
+Para comparar en igualdad de condiciones departamentos pequeños pero muy expuestos (como Atlántico, La Guajira, Sucre, Cesar o Magdalena) con departamentos más grandes, la @fig-dptos-puntaje los ordena por su puntaje promedio de 0 a 100.
 
 ```{r}
 #| label: fig-dptos-puntaje
@@ -861,9 +853,9 @@ ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = nombre_departamento, fill =
   )
 ```
 
-### Mapas Geoespaciales: Coroplético Departamental y Granular Municipal
+### Mapas por departamento y por municipio
 
-Construimos las capas espaciales departamentales descargando el GeoJSON simplificado de los **33 departamentos de Colombia** desde `geoBoundaries` vía `httr` y cruzamos espacialmente (`st_join()`) las coordenadas de los **1.122 municipios** para calcular el porcentaje de municipios en riesgo **Alto** por departamento.
+Descargamos los límites de los 33 departamentos desde `geoBoundaries` con `httr` y cruzamos la ubicación de los 1.122 municipios (`st_join()`) para calcular qué proporción de cada departamento cae en riesgo `Alto` o `Muy Alto`.
 
 ```{r}
 #| label: preparar-capas-mapas
@@ -887,7 +879,7 @@ dptos_coropletico_sf <- dptos_sf |>
   mutate(pct_mpios_alto = coalesce(pct_mpios_alto, 0))
 ```
 
-Dibujamos el **mapa coroplético departamental** (@fig-mapa-coropletico-dptos) mostrando la proporción territorial de municipios en riesgo **Alto** en cada departamento de Colombia.
+En el mapa departamental (@fig-mapa-coropletico-dptos) se aprecia qué porcentaje de los municipios de cada departamento se concentra en los niveles `Alto` y `Muy Alto`.
 
 ```{r}
 #| label: fig-mapa-coropletico-dptos
@@ -906,7 +898,7 @@ ggplot(dptos_coropletico_sf) +
   )
 ```
 
-A escala municipal, la @fig-mapa-1122-mpios muestra las **1.122 cabeceras municipales** sobre las fronteras departamentales, confirmando que zonas cálidas pero muy lluviosas (Chocó y Amazonía) quedan en **Bajo** mientras el Caribe seco y la Orinoquía concentran el riesgo **Alto**.
+A detalle municipal, la @fig-mapa-1122-mpios ubica las 1.122 cabeceras sobre el mapa nacional. Se ve con claridad que regiones cálidas pero muy lluviosas (Chocó y Amazonía) quedan en `Bajo`, mientras que el Caribe seco y la Orinoquía reúnen la mayor concentración de riesgo `Alto` y `Muy Alto`.
 
 ```{r}
 #| label: fig-mapa-1122-mpios
@@ -926,11 +918,9 @@ ggplot() +
   )
 ```
 
----
+## Catálogo CIIU agrícola (61 de 502 clases) y archivos de salida (`salida/`) {#sec-salida}
 
-## Catálogo CIIU Agrícola (61 de 502 Clases) y Salidas en Excel (`salida/`) {#sec-salida}
-
-Descargamos del DANE la estructura oficial de las **502 clases CIIU Rev. 4 A.C. (2022)** y marcamos las **61 clases de la Cadena Agro Ampliada** (`35` producción primaria Sección A sin caza `0170`, `16` agroindustria de primera transformación y `10` insumos, maquinaria, comercio primario agro y veterinaria).
+Descargamos del DANE el catálogo oficial de 502 actividades económicas (`CIIU Rev. 4 A.C. 2022`) y marcamos las 61 clases ligadas a la cadena agropecuaria: 35 de producción primaria (Sección A sin caza `0170`), 16 de primera transformación agroindustrial y 10 de insumos, maquinaria, comercio agropecuario primario y veterinaria.
 
 ```{r}
 #| label: descargar-clasificar-ciiu
@@ -956,7 +946,7 @@ catalogo_ciiu_502 <- read_excel(ruta_ciiu, sheet = 1, col_types = "text") |>
   arrange(ciiu_4d)
 ```
 
-Exportamos ambos archivos Excel formateados como **Tablas nativas con autofiltros** (`asTable = TRUE`) en la carpeta **`salida/`**: `riesgo_municipal_el_nino.xlsx` (los 1.122 municipios) y `focalizacion_cartera_el_nino.xlsx` (libro con las hojas `Riesgo_Municipal`, `Resumen_Departamental` y `Catalogo_CIIU_502`, listo para cruzar directamente con tu cartera real).
+Por último, guardamos dos libros de Excel en `salida/` con formato de tabla y autofiltros (`asTable = TRUE`): `riesgo_municipal_el_nino.xlsx`, con los 1.122 municipios y su monitoreo reciente, y `focalizacion_cartera_el_nino.xlsx`, que reúne cuatro hojas (`Riesgo_Municipal`, `Alertas_3Sigma_Recientes`, `Resumen_Departamental` y `Catalogo_CIIU_502`) listas para cruzar con una cartera real.
 
 ```{r}
 #| label: exportar-excel-salida
@@ -990,7 +980,7 @@ write.xlsx(
 )
 ```
 
-Mostramos una vista previa de las primeras 10 filas de **`salida/riesgo_municipal_el_nino.xlsx`** (@tbl-preview-excel):
+En la @tbl-preview-excel se ven las primeras 10 filas de `salida/riesgo_municipal_el_nino.xlsx`:
 
 ```{r}
 #| label: tbl-preview-excel
