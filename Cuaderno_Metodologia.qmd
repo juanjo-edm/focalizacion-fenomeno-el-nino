@@ -26,11 +26,15 @@ execute:
 
 ## Marco Conceptual: Tres Fuentes Independientes y Silueta `> 0.50` {#sec-intro}
 
-Para evaluar con rigor el riesgo municipal del **Fenómeno de El Niño** sin redundancia entre variables, integramos **tres dimensiones físicas e históricas independientes** sobre los **1.122 municipios de Colombia (`DIVIPOLA`)**:
+Para evaluar con rigor el riesgo municipal del **Fenómeno de El Niño** sin redundancia entre variables, integramos **tres dimensiones físicas e históricas independientes** sobre los **1.122 municipios de Colombia (`DIVIPOLA`)**, seleccionadas por su vínculo directo con el deterioro del flujo de caja agropecuario:
 
-1. **Estrés térmico diurno (`IDEAM`, 929 estaciones):** Temperatura máxima media del trimestre seco crítico de El Niño (diciembre–enero–febrero, en °C).
-2. **Déficit hídrico / aridez (`IDEAM`, 5.458 estaciones):** Precipitación acumulada del mismo trimestre seco Dic–Ene–Feb (en mm, invertida para que menos lluvia implique mayor riesgo).
-3. **Impacto histórico observado (`UNGRD`, 2019–2026):** Emergencias oficiales registradas por sequías, desabastecimiento/racionamiento de agua, incendios vegetales, heladas y vendavales.
+1. **Estrés térmico diurno (`IDEAM`, 929 estaciones):** Temperatura máxima media del trimestre seco crítico de El Niño (diciembre–enero–febrero, en °C). *¿Por qué se selecciona?* Los picos de calor diurno aceleran la pérdida de humedad del suelo, afectan la floración y llenado de grano y generan estrés calórico en ganadería.
+2. **Déficit hídrico / aridez (`IDEAM`, 5.458 estaciones):** Precipitación acumulada del mismo trimestre seco Dic–Ene–Feb (en mm, invertida para que menos lluvia implique mayor riesgo). *¿Por qué se selecciona?* Permite separar zonas **cálidas y húmedas** (como Chocó o Amazonía, donde llueve todo el año) de regiones **cálidas y secas** (Caribe, valles interandinos y Orinoquía), donde el déficit de lluvia seca cultivos y pasturas.
+3. **Impacto histórico observado (`UNGRD`, 2019–2026):** Emergencias oficiales registradas únicamente por los **cuatro eventos núcleo de El Niño** —**sequías**, **desabastecimiento/racionamiento de agua**, **incendios vegetales** y **heladas**:
+   - *Sequías y desabastecimiento/racionamiento:* reflejan el agotamiento real de fuentes de riego, acueductos rurales y abrevaderos.
+   - *Incendios forestales y de cobertura vegetal:* miden la pérdida física directa de pasturas, cultivos y bosques por resequedad extrema.
+   - *Heladas en zonas altas:* durante El Niño disminuye la nubosidad nocturna en altiplanos (Boyacá, Cundinamarca, Nariño y Santanderes); sin esa "cobija" de nubes ocurre **enfriamiento radiativo** bajo `0 °C` en la madrugada, quemando papa, hortalizas, flores y pastos lecheros.
+   - *(Criterio de exclusión: se excluyen vendavales e inundaciones porque en Colombia responden principalmente a tormentas convectivas de temporadas lluviosas y La Niña, manteniendo pura la señal de El Niño).*
 
 ::: {.callout-note}
 ## Arquitectura en Dos Capas: Calibración Estructural (`k = 4`) + Monitoreo `3σ` en Vivo
@@ -263,7 +267,7 @@ idx_prec <- st_nearest_feature(mpios_sf, sf_prec)
 
 ### Fuente 3 (`UNGRD`): Emergencias Históricas Asociadas a El Niño (2019–2026)
 
-Definimos el filtro SoQL en servidor para descargar de las tres series históricas de la **UNGRD** (`wwkg-r6te`, `rgre-6ak4` y `2343-nuqp`) únicamente eventos asociados a El Niño (*sequía, incendio forestal o de cobertura vegetal, desabastecimiento, racionamiento, helada, vendaval y ola de calor*).
+Definimos el filtro SoQL en servidor para descargar de las tres series históricas de la **UNGRD** (`wwkg-r6te`, `rgre-6ak4` y `2343-nuqp`) únicamente los cuatro eventos núcleo de El Niño (*sequía, incendio forestal o de cobertura vegetal, desabastecimiento/racionamiento de agua y helada*), excluyendo explícitamente vendavales.
 
 ```{r}
 #| label: descargar-ungrd-series
@@ -271,7 +275,7 @@ Definimos el filtro SoQL en servidor para descargar de las tres series históric
 where_ungrd <- paste0(
   "fecha >= '", anio_inicio_ungrd, "-01-01T00:00:00.000' AND fecha <= '", anio_fin_ungrd, "-12-31T23:59:59.999' AND (",
   "upper(evento) like '%SEQUIA%' OR upper(evento) like '%INCENDIO FORESTAL%' OR upper(evento) like '%COBERTURA VEGETAL%' OR ",
-  "upper(evento) like '%DESABASTECIMIENTO%' OR upper(evento) like '%RACIONAMIENTO%' OR upper(evento) like '%HELADA%' OR upper(evento) like '%VENDAVAL%')"
+  "upper(evento) like '%DESABASTECIMIENTO%' OR upper(evento) like '%RACIONAMIENTO%' OR upper(evento) like '%HELADA%')"
 )
 
 c_u1 <- file.path(dir_cache, "cache_ungrd_wwkg-r6te_2019_2026.parquet")
@@ -286,7 +290,8 @@ ungrd_apilado <- bind_rows(
   u1 |> mutate(cod_raw = as.character(divipola)),
   u2 |> mutate(cod_raw = as.character(codificaci_n_segun_divipola)),
   u3 |> mutate(cod_raw = as.character(codificaci_n_segun_divipola))
-)
+) |>
+  filter(!str_detect(str_to_upper(evento), "VENDAVAL"))
 ```
 
 Conciliamos los registros UNGRD contra `divipola_maestro` corrigiendo los códigos arrastrados en Excel presentes en `2343-nuqp` (2025+) mediante coincidencia normalizada de departamento y municipio (incluyendo alias comunes como `CALI`, `CARTAGENA`, `CUCUTA` y `BOGOTA D C`), y consolidamos las **3 variables independientes** en `base_multifuente_mpios`.
