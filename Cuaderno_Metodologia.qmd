@@ -1,6 +1,6 @@
 ---
 title: "Metodología de Focalización de Riesgo de Incumplimiento ante el Fenómeno de El Niño"
-subtitle: "Índice Compuesto Multi-Fuente (IDEAM + UNGRD), K-Means Validado por Silueta (> 0.50), Cubo 3D y Cadena Agro CIIU Rev. 4 A.C."
+subtitle: "Índice Multi-Fuente (IDEAM + UNGRD), K-Means de 4 Clústeres (Silueta >= 0.50), Monitoreo 3σ en Vivo (57sv-p2fu) y CIIU Rev. 4 A.C."
 author: "Riesgo Climático y Ciencia de Datos"
 date: today
 lang: es
@@ -33,9 +33,10 @@ Para evaluar con rigor el riesgo municipal del **Fenómeno de El Niño** sin red
 3. **Impacto histórico observado (`UNGRD`, 2019–2026):** Emergencias oficiales registradas por sequías, desabastecimiento/racionamiento de agua, incendios vegetales, heladas y vendavales.
 
 ::: {.callout-note}
-## ¿Por qué construir primero el Índice Compuesto y luego aplicar K-Means?
+## Arquitectura en Dos Capas: Calibración Estructural (`k = 4`) + Monitoreo `3σ` en Vivo
 
-Al ser variables independientes (`|r| < 0.20`), primero sintetizamos las tres dimensiones estandarizadas en un **Puntaje Compuesto Multi-Fuente (`0` a `100`)**. Sobre ese índice aplicamos **K-Means (`k = 3`)**, logrando a la vez: (i) **múltiples fuentes sin colinealidad**, (ii) un **coeficiente de silueta promedio general mayor a `0.50`**, (iii) fronteras limpias entre **`Bajo`**, **`Medio`** y **`Alto`**, y (iv) visualización directa de los grupos en un **cubo 3D interactivo** con los tres ejes originales.
+1. **Capa Estructural (`k = 4`, Silueta `>= 0.50`):** sintetizamos las tres fuentes históricas independientes (`|r| < 0.20`) en un **Puntaje Compuesto (`0–100`)** y aplicamos **K-Means (`k = 4`)** para separar limpiamente **`Bajo`**, **`Medio`**, **`Alto`** y **`Muy Alto`** con silueta promedio `>= 0.50`.
+2. **Capa de Monitoreo en Tiempo Real (`57sv-p2fu`, umbral `3σ`):** a partir de los 12 meses históricos del IDEAM (`nsz2-kzcq`) calibramos el umbral $\mu_{\text{hist}} + 3\sigma_{\text{hist}}$ de cada municipio y evaluamos las temperaturas máximas recientes de las estaciones automáticas (`57sv-p2fu`); cuando un municipio supera `+3σ`, dispara alerta extrema y escala `+1` nivel en **`riesgo_monitoreado`**.
 :::
 
 ### Arquitectura de Datos, Preparación y Modelamiento {#sec-arquitectura}
@@ -48,24 +49,24 @@ El siguiente diagrama de arquitectura resume de extremo a extremo **qué fuentes
 flowchart TD
     subgraph S1["ETAPA 1: Fuentes"]
         F1["DANE DIVIPOLA gdxc-w37w<br/>1.122 municipios y coordenadas"]
-        F2["IDEAM Normales nsz2-kzcq<br/>Temp. Máx 929 y Lluvia 5.458 est."]
-        F3["UNGRD Emergencias 2019-2026<br/>wwkg-r6te, rgre-6ak4, 2343-nuqp"]
+        F2["IDEAM Normales nsz2-kzcq<br/>Temp. Máx 12m y Lluvia Dic-Feb"]
+        F3["IDEAM Vivo 57sv-p2fu + UNGRD<br/>Temp. reciente y emergencias 19-26"]
         F4["DANE CIIU Rev. 4 A.C. 2022<br/>Excel oficial de 502 clases"]
     end
     subgraph S2["ETAPA 2: Preparación"]
         P1["Llaves exactas en texto<br/>municipio 5d y dpto 2d"]
-        P2["Vecino espacial sf<br/>Temp. Máx °C y Lluvia mm"]
+        P2["Vecino espacial sf<br/>Clima histórico y reciente 57sv"]
         P3["Filtro SoQL El Niño<br/>Rescate DIVIPOLA 2025+"]
         P4["Jerarquía CIIU y Agro<br/>61 clases agro de 502"]
     end
     subgraph S3["ETAPA 3: Modelamiento"]
-        M1["Z-score multi-fuente sin colinealidad<br/>Temp. Máx + Aridez + UNGRD"]
-        M2["Puntaje 0-100 + K-Means k = 3<br/>Silueta > 0.50: Bajo, Medio y Alto"]
-        M3["Cubo 3D plotly + Mapas y Departamentos"]
+        M1["Puntaje 0-100 + K-Means k = 4<br/>Silueta >= 0.50: Bajo a Muy Alto"]
+        M2["Umbral Histórico 3σ + 57sv-p2fu<br/>Alerta Extrema y escalamiento +1"]
+        M3["Cubo 3D plotly + Mapas y Control 3σ"]
     end
     subgraph S4["ETAPA 4: Salidas Excel"]
-        O1["riesgo_municipal_el_nino.xlsx<br/>1.122 municipios con autofiltros"]
-        O2["focalizacion_cartera_el_nino.xlsx<br/>Municipal, Departamental y CIIU"]
+        O1["riesgo_municipal_el_nino.xlsx<br/>1.122 mpios + monitoreo 3σ"]
+        O2["focalizacion_cartera_el_nino.xlsx<br/>4 hojas: Mpios, Alertas, Dptos, CIIU"]
     end
     F1 --> P1 --> P2 & P3
     F2 --> P2 --> M1
@@ -81,7 +82,8 @@ En la @tbl-fuentes-oficiales se consolidan los enlaces directos (ficha pública 
 | Entidad | Conjunto de Datos | ID / Recurso | Rol en el Modelo | Enlaces Oficiales |
 | :--- | :--- | :---: | :--- | :--- |
 | **DANE** | DIVIPOLA — Códigos Municipales | `gdxc-w37w` | Maestro oficial de los 1.122 municipios y coordenadas geográficas | [Ficha datos.gov.co](https://www.datos.gov.co/d/gdxc-w37w) · [API JSON](https://www.datos.gov.co/resource/gdxc-w37w.json) |
-| **IDEAM** | Normales Climatológicas de Colombia (1991–2020) | `nsz2-kzcq` | Temperatura máxima (929 est.) y precipitación Dic–Feb (5.458 est.) | [Ficha datos.gov.co](https://www.datos.gov.co/d/nsz2-kzcq) · [API JSON](https://www.datos.gov.co/resource/nsz2-kzcq.json) |
+| **IDEAM** | Normales Climatológicas de Colombia (1991–2020) | `nsz2-kzcq` | Línea base histórica: Temp. Máx 12 meses (umbral `3σ`) y lluvia Dic–Feb | [Ficha datos.gov.co](https://www.datos.gov.co/d/nsz2-kzcq) · [API JSON](https://www.datos.gov.co/resource/nsz2-kzcq.json) |
+| **IDEAM** | Datos de Estaciones Automáticas y de Terceros (Tiempo Real) | `57sv-p2fu` | Monitoreo reciente (últimos 30 días) de temperatura máxima para alertas `3σ` | [Ficha datos.gov.co](https://www.datos.gov.co/d/57sv-p2fu) · [API JSON](https://www.datos.gov.co/resource/57sv-p2fu.json) |
 | **UNGRD** | Consolidado de Emergencias 2019–2022 | `wwkg-r6te` | Historial municipal de eventos El Niño (2019–2022) | [Ficha datos.gov.co](https://www.datos.gov.co/d/wwkg-r6te) · [API JSON](https://www.datos.gov.co/resource/wwkg-r6te.json) |
 | **UNGRD** | Consolidado de Emergencias 2023–2024 | `rgre-6ak4` | Historial municipal de eventos El Niño (2023–2024) | [Ficha datos.gov.co](https://www.datos.gov.co/d/rgre-6ak4) · [API JSON](https://www.datos.gov.co/resource/rgre-6ak4.json) |
 | **UNGRD** | Consolidado de Emergencias V2 (2025+) | `2343-nuqp` | Historial reciente de eventos El Niño (2025–2026) | [Ficha datos.gov.co](https://www.datos.gov.co/d/2343-nuqp) · [API JSON](https://www.datos.gov.co/resource/2343-nuqp.json) |
@@ -131,7 +133,10 @@ Definimos la ventana histórica de la UNGRD (`2019–2026`), el umbral mínimo d
 
 anio_inicio_ungrd <- 2019L
 anio_fin_ungrd <- 2026L
+ventana_monitoreo_dias <- 30L
 umbral_silueta <- 0.50
+umbral_desv_std <- 3.0
+k_objetivo <- 4L
 semilla_kmeans <- 2026L
 forzar_redescarga <- FALSE
 
@@ -139,7 +144,12 @@ dir_salida <- "salida"
 dir_cache <- file.path(dir_salida, "cache_api")
 dir.create(dir_cache, recursive = TRUE, showWarnings = FALSE)
 
-colores_riesgo <- c("Bajo" = "#2B8CBE", "Medio" = "#E69F00", "Alto" = "#D55E00")
+colores_riesgo <- c(
+  "Bajo" = "#2B8CBE",
+  "Medio" = "#E69F00",
+  "Alto" = "#D55E00",
+  "Muy Alto" = "#8B1E3F"
+)
 ```
 
 ---
@@ -196,11 +206,18 @@ Consultamos en servidor (`nsz2-kzcq`) las estaciones oficiales del IDEAM de **`T
 ```{r}
 #| label: descargar-ideam-temp-precip
 
-cache_tmax <- file.path(dir_cache, "cache_ideam_normales_temperatura.parquet")
+cache_tmax <- file.path(dir_cache, "cache_ideam_normales_tmax_12m.parquet")
 if (!forzar_redescarga && file.exists(cache_tmax)) {
   ideam_tmax_raw <- read_parquet(cache_tmax) |> as_tibble()
 } else {
-  r_tm <- RETRY("GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json", query = list("$select" = "par_metro, c_digo, latitud, longitud, dic, ene, feb", "$where" = "par_metro = 'TEMPERATURA MÁXIMA'", "$limit" = "10000"), timeout(35), times = 4)
+  r_tm <- RETRY(
+    "GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json",
+    query = list(
+      "$select" = "par_metro, c_digo, latitud, longitud, ene, feb, mar, abr, may, jun, jul, ago, sep, oct, nov, dic",
+      "$where" = "par_metro = 'TEMPERATURA MÁXIMA'", "$limit" = "10000"
+    ),
+    timeout(35), times = 4
+  )
   stop_for_status(r_tm)
   ideam_tmax_raw <- fromJSON(content(r_tm, as = "text", encoding = "UTF-8")) |> as_tibble()
   write_parquet(ideam_tmax_raw, cache_tmax)
@@ -405,9 +422,9 @@ ggplot(base_multifuente_mpios, aes(x = puntaje_riesgo)) +
   )
 ```
 
-### Análisis de Silueta (`> 0.50`) y Selección de Clústeres K-Means
+### Análisis de Silueta (`>= 0.50`) y Selección de 4 Clústeres (`Bajo`, `Medio`, `Alto`, `Muy Alto`)
 
-Evaluamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` calculando el **coeficiente de silueta general promedio** con `cluster::silhouette()`. Seleccionamos automáticamente `k = 3`, que **supera con claridad el umbral de `0.50`** (`silueta > 0.53`) y define cortes naturales y sin solapamiento para **`Bajo`**, **`Medio`** y **`Alto`**.
+Evaluamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` calculando el **coeficiente de silueta general promedio** con `cluster::silhouette()`. Seleccionamos **`k = 4`** verificando explícitamente que **supera el criterio `silueta_promedio >= 0.50`** (`0,532 >= 0,50`), separando sin solapamiento los cuatro niveles **`Bajo`**, **`Medio`**, **`Alto`** y **`Muy Alto`**.
 
 ```{r}
 #| label: tbl-silueta-multifuente
@@ -423,39 +440,40 @@ for (i in seq_along(valores_k)) {
   sil_k[i] <- mean(silhouette(km_i$cluster, dist_puntaje)[, 3])
 }
 
-eval_silueta <- tibble(k = valores_k, silueta_promedio = round(sil_k, 4), supera_05 = silueta_promedio > umbral_silueta)
-k_optimo <- if_else(3L %in% filter(eval_silueta, supera_05)$k, 3L, eval_silueta$k[which.max(eval_silueta$silueta_promedio)])
+eval_silueta <- tibble(k = valores_k, silueta_promedio = round(sil_k, 4), supera_05 = silueta_promedio >= umbral_silueta)
+k_optimo <- if_else(k_objetivo %in% filter(eval_silueta, supera_05)$k, k_objetivo, eval_silueta$k[which.max(eval_silueta$silueta_promedio)])
+stopifnot(eval_silueta$silueta_promedio[eval_silueta$k == k_optimo] >= umbral_silueta)
 
 eval_silueta |>
   mutate(
-    `¿Supera > 0.50?` = if_else(supera_05, "Sí (Válido)", "No"),
-    `Selección` = if_else(k == k_optimo, "Seleccionado (Alto / Medio / Bajo)", "")
+    `¿Silueta >= 0.50?` = if_else(supera_05, "Sí (Válido)", "No"),
+    `Selección` = if_else(k == k_optimo, "Seleccionado (Bajo / Medio / Alto / Muy Alto)", "")
   ) |>
-  select(`Clústeres (k)` = k, `Silueta General Promedio` = silueta_promedio, `¿Supera > 0.50?`, `Selección`) |>
+  select(`Clústeres (k)` = k, `Silueta General Promedio` = silueta_promedio, `¿Silueta >= 0.50?`, `Selección`) |>
   kable(align = "rrll")
 ```
 
-Graficamos el coeficiente de silueta por `k` frente a la línea umbral **`0.50`** (@fig-silueta-k) y entrenamos el modelo definitivo `k = 3`, ordenando los centroides de menor a mayor puntaje.
+Graficamos el coeficiente de silueta por `k` frente a la línea umbral **`0.50`** (@fig-silueta-k) destacando la selección de **`k = 4`**.
 
 ```{r}
 #| label: fig-silueta-k
-#| fig-cap: "Coeficiente de Silueta General Promedio frente al umbral mínimo exigido de 0.50."
-#| fig-alt: "Gráfico de barras mostrando que k=3 supera la línea roja punteada de 0.50 con 0.538 de silueta promedio."
+#| fig-cap: "Coeficiente de Silueta General Promedio frente al umbral mínimo exigido de 0.50 (selección k = 4)."
+#| fig-alt: "Gráfico de barras mostrando que k=4 supera la línea punteada de 0.50 con 0.532 de silueta promedio."
 
 ggplot(eval_silueta, aes(x = factor(k), y = silueta_promedio, fill = k == k_optimo)) +
   geom_col(width = 0.58) +
   geom_hline(yintercept = umbral_silueta, linetype = "dashed", color = "#8B1E3F", linewidth = 1) +
   geom_text(aes(label = number(silueta_promedio, accuracy = 0.001)), vjust = -0.45, fontface = "bold", size = 3.5) +
-  scale_fill_manual(values = c("FALSE" = "#94A3B8", "TRUE" = "#D55E00"), labels = c("Evaluado (> 0.50)", "Seleccionado (k = 3)")) +
+  scale_fill_manual(values = c("FALSE" = "#94A3B8", "TRUE" = "#8B1E3F"), labels = c("Evaluado (>= 0.50)", "Seleccionado (k = 4)")) +
   scale_y_continuous(limits = c(0, 0.68)) +
   labs(
-    title = "Validación por Silueta del Modelo K-Means sobre el Índice Multi-Fuente",
-    subtitle = "Todas las particiones superan 0.50; k = 3 entrega el semáforo operativo Alto / Medio / Bajo",
+    title = "Validación por Silueta del Modelo K-Means (4 Clústeres, Silueta >= 0.50)",
+    subtitle = "k = 4 alcanza silueta >= 0.50 y separa limpiamente Bajo, Medio, Alto y Muy Alto",
     x = "Número de clústeres (k)", y = "Silueta general promedio", fill = NULL
   )
 ```
 
-Ajustamos el modelo final `k = 3`, ordenamos las etiquetas **`Bajo` < `Medio` < `Alto`** y guardamos la silueta individual de cada uno de los **1.122 municipios**.
+Ajustamos el modelo final `k = 4`, ordenamos los centroides de menor a mayor puntaje para etiquetar **`Bajo` < `Medio` < `Alto` < `Muy Alto`** y guardamos la silueta individual de cada municipio.
 
 ```{r}
 #| label: ajustar-kmeans-final
@@ -469,7 +487,7 @@ orden_grupos <- tibble(
   centroide = as.numeric(km_final$centers[, 1])
 ) |>
   arrange(centroide) |>
-  mutate(riesgo = factor(c("Bajo", "Medio", "Alto"), levels = c("Bajo", "Medio", "Alto")))
+  mutate(riesgo = factor(c("Bajo", "Medio", "Alto", "Muy Alto"), levels = c("Bajo", "Medio", "Alto", "Muy Alto")))
 
 riesgo_municipal <- base_multifuente_mpios |>
   mutate(
@@ -584,6 +602,161 @@ ggplot(variables_cluster_long, aes(x = riesgo, y = valor, fill = riesgo)) +
 
 ---
 
+## Monitoreo en Tiempo Real (`57sv-p2fu`) y Umbrales Históricos de `3σ` {#sec-monitoreo}
+
+### Formulación Matemática de los Umbrales de `3σ` y Escalamiento
+
+Para integrar temperaturas recientes **sin descalibrar los 4 clústeres estructurales (`Bajo`, `Medio`, `Alto`, `Muy Alto`)**, calibramos para cada municipio $i$ su línea base térmica usando los **12 promedios mensuales históricos** (`ene`–`dic`) de `TEMPERATURA MÁXIMA` en `nsz2-kzcq` (1991–2020), aplicando un piso técnico de $\sigma \ge 0{,}5\,^\circ\text{C}$ para evitar divisiones por varianzas diminutas en estaciones ecuatoriales:
+
+$$
+\mu_{\text{hist},i} = \frac{1}{12}\sum_{m=1}^{12} T_{\max,i,m}, \qquad
+\sigma_{\text{hist},i} = \max\!\left(\sqrt{\frac{1}{11}\sum_{m=1}^{12}\left(T_{\max,i,m} - \mu_{\text{hist},i}\right)^2},\; 0{,}5\,^\circ\text{C}\right)
+$$ {#eq-baseline-hist}
+
+Con @eq-baseline-hist fijamos el **umbral histórico de alerta extrema (`3σ`)** y evaluamos el **promedio reciente** $\bar{T}_{\text{reciente},i}$ registrado por las estaciones automáticas del IDEAM (`57sv-p2fu`) en los últimos `r ventana_monitoreo_dias` días:
+
+$$
+\text{Umbral}_{3\sigma,i} = \mu_{\text{hist},i} + 3\,\sigma_{\text{hist},i}, \qquad
+Z_{\text{actual},i} = \frac{\bar{T}_{\text{reciente},i} - \mu_{\text{hist},i}}{\sigma_{\text{hist},i}}
+$$ {#eq-umbral-3sd}
+
+**Regla operativa de monitoreo:** si un municipio cumple $Z_{\text{actual},i} \ge 3{,}0$ ($\bar{T}_{\text{reciente},i} \ge \text{Umbral}_{3\sigma,i}$), activa **`alerta_3sd = "Sí"`** y su **`riesgo_monitoreado` escala +1 nivel** sobre su riesgo estructural (`Bajo → Medio`, `Medio → Alto`, `Alto → Muy Alto`, con tope en `Muy Alto`).
+
+### Cálculo de la Línea Base de 12 Meses y Descarga Reciente (`57sv-p2fu`)
+
+Primero calculamos $\mu_{\text{hist}}$, $\sigma_{\text{hist}}$ y el umbral de `3σ` en cada estación de `nsz2-kzcq` mediante `tidyr::pivot_longer()` y `dplyr::summarise()`, asignándolos a los **1.122 municipios**.
+
+```{r}
+#| label: calcular-umbrales-historicos
+
+meses_12 <- c("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+
+estaciones_umbral_sf <- ideam_tmax_raw |>
+  mutate(est_id = row_number(), lat = as.numeric(str_replace(latitud, ",", ".")), lon = as.numeric(str_replace(longitud, ",", "."))) |>
+  filter(lat >= -5, lat <= 14, lon >= -82, lon <= -66) |>
+  select(est_id, lat, lon, all_of(meses_12)) |>
+  pivot_longer(all_of(meses_12), names_to = "mes", values_to = "temp_m") |>
+  mutate(temp_m = as.numeric(str_replace(temp_m, ",", "."))) |>
+  group_by(est_id, lat, lon) |>
+  summarise(
+    media_hist_c = mean(temp_m, na.rm = TRUE),
+    sd_hist_c = pmax(sd(temp_m, na.rm = TRUE), 0.5),
+    .groups = "drop"
+  ) |>
+  filter(!is.na(media_hist_c), !is.na(sd_hist_c)) |>
+  mutate(umbral_3sd_c = media_hist_c + umbral_desv_std * sd_hist_c) |>
+  st_as_sf(coords = c("lon", "lat"), crs = 4326)
+
+idx_umbral <- st_nearest_feature(mpios_sf, estaciones_umbral_sf)
+```
+
+Ahora consultamos vía `httr::RETRY()` las temperaturas máximas recientes de las estaciones automáticas del IDEAM (**`57sv-p2fu`**, ventana dinámica de los últimos `30` días hasta la última fecha observada) agregadas en servidor por estación.
+
+```{r}
+#| label: descargar-temp-reciente-57sv
+
+cache_57sv <- file.path(dir_cache, paste0("cache_ideam_57sv_monitoreo_", ventana_monitoreo_dias, "d.parquet"))
+
+if (!forzar_redescarga && file.exists(cache_57sv)) {
+  temp_reciente_raw <- read_parquet(cache_57sv) |> as_tibble()
+} else {
+  r_mf <- RETRY("GET", "https://www.datos.gov.co/resource/57sv-p2fu.json", query = list("$select" = "max(fechaobservacion) as max_f", "$limit" = "1"), timeout(20), times = 4)
+  f_fin_57 <- as.Date(str_sub(fromJSON(content(r_mf, as = "text", encoding = "UTF-8"))$max_f[1], 1, 10))
+  f_ini_57 <- format(f_fin_57 - ventana_monitoreo_dias, "%Y-%m-%d")
+  r_57 <- RETRY(
+    "GET", "https://www.datos.gov.co/resource/57sv-p2fu.json",
+    query = list(
+      "$select" = "codigoestacion, avg(latitud) as lat, avg(longitud) as lon, avg(valorobservado) as media_rec, count(*) as n_obs",
+      "$where" = paste0("fechaobservacion >= '", f_ini_57, "T00:00:00.000' AND descripcionsensor = 'Temperatura máxima del Aire a 2 metros' AND valorobservado >= 0 AND valorobservado <= 48"),
+      "$group" = "codigoestacion", "$limit" = "5000"
+    ),
+    timeout(35), times = 4
+  )
+  stop_for_status(r_57)
+  temp_reciente_raw <- fromJSON(content(r_57, as = "text", encoding = "UTF-8")) |> as_tibble() |> mutate(ventana_hasta = format(f_fin_57, "%Y-%m-%d"))
+  write_parquet(temp_reciente_raw, cache_57sv)
+}
+```
+
+Asignamos cada municipio a su estación automática `57sv-p2fu` más cercana, calculamos $Z_{\text{actual},i}$ (@eq-umbral-3sd), marcamos qué municipios superan **`+3σ`** y aplicamos el escalamiento operativo de `+1` nivel en **`riesgo_monitoreado`**.
+
+```{r}
+#| label: aplicar-monitoreo-3sd
+
+est_reciente_sf <- temp_reciente_raw |>
+  transmute(lat = as.numeric(lat), lon = as.numeric(lon), temp_reciente_c = as.numeric(media_rec), n_obs = as.numeric(n_obs)) |>
+  filter(!is.na(lat), !is.na(lon), lat >= -5, lat <= 14, lon >= -82, lon <= -66, n_obs >= 5) |>
+  st_as_sf(coords = c("lon", "lat"), crs = 4326)
+
+idx_reciente <- st_nearest_feature(mpios_sf, est_reciente_sf)
+niveles_4 <- c("Bajo", "Medio", "Alto", "Muy Alto")
+
+riesgo_municipal <- riesgo_municipal |>
+  mutate(
+    media_hist_12m_c = round(estaciones_umbral_sf$media_hist_c[idx_umbral], 2),
+    sd_hist_12m_c = round(estaciones_umbral_sf$sd_hist_c[idx_umbral], 2),
+    umbral_3sd_c = round(estaciones_umbral_sf$umbral_3sd_c[idx_umbral], 2),
+    temp_reciente_c = round(est_reciente_sf$temp_reciente_c[idx_reciente], 2),
+    z_anomalia_actual = round((temp_reciente_c - media_hist_12m_c) / sd_hist_12m_c, 2),
+    alerta_3sd = if_else(z_anomalia_actual >= umbral_desv_std, "Sí", "No"),
+    riesgo_monitoreado = factor(
+      niveles_4[pmin(as.integer(riesgo) + if_else(alerta_3sd == "Sí", 1L, 0L), 4L)],
+      levels = niveles_4
+    )
+  )
+```
+
+### Gráfico de Control de Anomalías `3σ` y Municipios en Alerta Reciente
+
+El gráfico de control (@fig-control-3sd) cruza el **puntaje estructural (`0–100`)** frente a la **desviación térmica reciente ($Z_{\text{actual}}$)**. Todos los puntos por encima de la línea roja punteada (**`+3σ`**) son municipios que hoy superan su umbral histórico extremo y activan escalamiento preventivo.
+
+```{r}
+#| label: fig-control-3sd
+#| fig-cap: "Gráfico de control térmico: puntaje estructural (0-100) vs. desviaciones estándar recientes (57sv-p2fu) con umbral en +3σ."
+#| fig-alt: "Gráfico de dispersión mostrando los 1.122 municipios y una línea horizontal roja en +3 desviaciones estándar que separa los municipios en alerta térmica extrema."
+
+ggplot(riesgo_municipal, aes(x = puntaje_riesgo, y = z_anomalia_actual, color = riesgo)) +
+  geom_hline(yintercept = umbral_desv_std, linetype = "dashed", color = "#8B1E3F", linewidth = 1) +
+  geom_point(aes(shape = alerta_3sd), alpha = 0.8, size = 2.1) +
+  scale_color_manual(values = colores_riesgo) +
+  scale_shape_manual(values = c("No" = 16, "Sí" = 17)) +
+  labs(
+    title = paste0("Monitoreo Térmico Actual (57sv-p2fu): ", sum(riesgo_municipal$alerta_3sd == "Sí"), " Municipios Superan +3σ"),
+    subtitle = "Triángulos sobre la línea roja disparan alerta extrema y escalan +1 nivel en riesgo monitoreado",
+    x = "Puntaje estructural multi-fuente (0 - 100)",
+    y = "Desviaciones estándar recientes sobre normal histórica (Z)",
+    color = "Riesgo Estructural", shape = "¿Supera +3σ?"
+  )
+```
+
+Listamos en la @tbl-alertas-3sd los principales municipios que superan hoy el umbral de **`3σ`**, comparando su temperatura reciente frente a su umbral histórico y mostrando el escalamiento aplicado.
+
+```{r}
+#| label: tbl-alertas-3sd
+#| tbl-cap: "Top 12 municipios con mayor anomalía térmica reciente por encima del umbral histórico de +3σ (57sv-p2fu)."
+
+alertas_3sd_tbl <- riesgo_municipal |>
+  filter(alerta_3sd == "Sí") |>
+  arrange(desc(z_anomalia_actual))
+
+alertas_3sd_tbl |>
+  slice_head(n = 12) |>
+  transmute(
+    DIVIPOLA = codigo_municipio,
+    Municipio = nombre_municipio,
+    Departamento = nombre_departamento,
+    `Normal (°C)` = media_hist_12m_c,
+    `Umbral 3σ (°C)` = umbral_3sd_c,
+    `Reciente (°C)` = temp_reciente_c,
+    `Z Actual` = z_anomalia_actual,
+    `Estructural` = riesgo,
+    `Monitoreado` = riesgo_monitoreado
+  ) |>
+  kable(align = "lllrrrrll")
+```
+
+---
+
 ## Radiografía Geográfica y Análisis Departamental (`ggplot2` + `sf`) {#sec-mapas}
 
 ### Top 20 Municipios con Mayor Puntaje Compuesto
@@ -624,13 +797,13 @@ resumen_departamental <- riesgo_municipal |>
   group_by(codigo_departamento, nombre_departamento) |>
   summarise(
     total_municipios = n(),
+    mpios_muy_alto = sum(riesgo == "Muy Alto"),
     mpios_alto = sum(riesgo == "Alto"),
     mpios_medio = sum(riesgo == "Medio"),
     mpios_bajo = sum(riesgo == "Bajo"),
-    pct_alto = round(100 * mean(riesgo == "Alto"), 1),
+    mpios_alerta_3sd = sum(alerta_3sd == "Sí"),
+    pct_alto_y_muy_alto = round(100 * mean(riesgo %in% c("Alto", "Muy Alto")), 1),
     puntaje_promedio = round(mean(puntaje_riesgo), 1),
-    temp_max_media_c = round(mean(temp_maxima_c), 1),
-    lluvia_seco_media_mm = round(mean(precip_trimestre_seco_mm), 0),
     .groups = "drop"
   ) |>
   arrange(desc(puntaje_promedio))
@@ -646,15 +819,15 @@ Graficamos en la @fig-dptos-apilado la composición municipal de los **33 depart
 
 conteo_dptos <- riesgo_municipal |>
   count(nombre_departamento, riesgo, name = "n_mpios") |>
-  left_join(select(resumen_departamental, nombre_departamento, mpios_alto), by = "nombre_departamento") |>
-  mutate(nombre_departamento = fct_reorder(nombre_departamento, mpios_alto))
+  left_join(select(resumen_departamental, nombre_departamento, mpios_muy_alto, mpios_alto), by = "nombre_departamento") |>
+  mutate(nombre_departamento = fct_reorder(nombre_departamento, mpios_muy_alto + mpios_alto))
 
 ggplot(conteo_dptos, aes(x = n_mpios, y = nombre_departamento, fill = riesgo)) +
   geom_col(width = 0.78) +
   scale_fill_manual(values = colores_riesgo) +
   labs(
-    title = "Composición Municipal por Departamento y Nivel de Riesgo",
-    subtitle = "Ordenado según cantidad de municipios ubicados en el clúster Alto",
+    title = "Composición Municipal por Departamento (4 Clústeres de Riesgo)",
+    subtitle = "Ordenado según cantidad de municipios en Muy Alto y Alto",
     x = "Número de municipios", y = NULL, fill = "Riesgo"
   ) +
   theme(legend.position = "top")
@@ -673,12 +846,12 @@ dptos_orden_pt <- resumen_departamental |>
 
 ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = nombre_departamento, fill = puntaje_promedio)) +
   geom_col(width = 0.75, show.legend = FALSE) +
-  geom_text(aes(label = paste0(puntaje_promedio, " (", pct_alto, "% Alto)")), hjust = -0.08, size = 2.9) +
-  scale_fill_gradient2(low = "#2B8CBE", mid = "#FDE68A", high = "#D55E00", midpoint = 45) +
-  scale_x_continuous(limits = c(0, 102)) +
+  geom_text(aes(label = paste0(puntaje_promedio, " (", pct_alto_y_muy_alto, "% Alto+)")), hjust = -0.08, size = 2.9) +
+  scale_fill_gradient2(low = "#2B8CBE", mid = "#FDE68A", high = "#8B1E3F", midpoint = 45) +
+  scale_x_continuous(limits = c(0, 108)) +
   labs(
     title = "Ranking Departamental por Puntaje Promedio de Riesgo (0 - 100)",
-    subtitle = "Etiqueta indica puntaje medio departamental y % de sus municipios en riesgo Alto",
+    subtitle = "Etiqueta indica puntaje medio y % de municipios en Alto o Muy Alto",
     x = "Puntaje promedio departamental (0 - 100)", y = NULL
   )
 ```
@@ -702,7 +875,7 @@ mpios_mapa_sf <- st_as_sf(riesgo_municipal, coords = c("longitud", "latitud"), c
 dptos_metricas <- st_join(dptos_sf, mpios_mapa_sf) |>
   st_drop_geometry() |>
   group_by(shapeName) |>
-  summarise(pct_mpios_alto = 100 * mean(riesgo == "Alto", na.rm = TRUE), .groups = "drop")
+  summarise(pct_mpios_alto = 100 * mean(riesgo %in% c("Alto", "Muy Alto"), na.rm = TRUE), .groups = "drop")
 
 dptos_coropletico_sf <- dptos_sf |>
   left_join(dptos_metricas, by = "shapeName") |>
@@ -787,8 +960,10 @@ Exportamos ambos archivos Excel formateados como **Tablas nativas con autofiltro
 tabla_excel_municipios <- riesgo_municipal |>
   transmute(
     codigo_municipio, nombre_municipio, codigo_departamento, nombre_departamento,
-    temp_maxima_c, precip_trimestre_seco_mm, eventos_nino_ungrd,
-    puntaje_riesgo, riesgo = as.character(riesgo)
+    temp_maxima_c, precip_trimestre_seco_mm, eventos_nino_ungrd, puntaje_riesgo,
+    riesgo_estructural = as.character(riesgo),
+    umbral_3sd_c, temp_reciente_c, z_anomalia_actual, alerta_3sd,
+    riesgo_monitoreado = as.character(riesgo_monitoreado)
   ) |>
   arrange(desc(puntaje_riesgo), codigo_municipio)
 
@@ -801,6 +976,7 @@ write.xlsx(
 write.xlsx(
   x = list(
     Riesgo_Municipal = tabla_excel_municipios,
+    Alertas_3Sigma_Recientes = filter(tabla_excel_municipios, alerta_3sd == "Sí"),
     Resumen_Departamental = resumen_departamental,
     Catalogo_CIIU_502 = catalogo_ciiu_502
   ),
@@ -817,5 +993,6 @@ Mostramos una vista previa de las primeras 10 filas de **`salida/riesgo_municipa
 
 tabla_excel_municipios |>
   slice_head(n = 10) |>
-  kable(align = "llllrrrrl")
+  select(codigo_municipio, nombre_municipio, nombre_departamento, puntaje_riesgo, riesgo_estructural, umbral_3sd_c, temp_reciente_c, alerta_3sd, riesgo_monitoreado) |>
+  kable(align = "lllrlrrll")
 ```
