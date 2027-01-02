@@ -7,8 +7,12 @@ Cuaderno **100 % autocontenido** en **R (`tidyverse` + `ggplot2` + `cluster` + `
 
 ## Entregables Excel en `salida/`
 
-- `salida/riesgo_municipal_el_nino.xlsx`: **1.122 municipios** con códigos y nombres de municipio/departamento, las 3 variables base, `puntaje_riesgo`, `riesgo_estructural`, `umbral_3sd_c`, `temp_reciente_c`, `z_anomalia_actual`, `alerta_3sd` y `riesgo_monitoreado`.
-- `salida/focalizacion_cartera_el_nino.xlsx`: libro Excel de 4 hojas (`Riesgo_Municipal`, `Alertas_3Sigma_Recientes`, `Resumen_Departamental` y `Catalogo_CIIU_502`).
+Cada tabla se guarda en su propio archivo Excel (una hoja por archivo, con tabla nativa y autofiltros):
+
+- `salida/riesgo_municipal_el_nino.xlsx`: los 1.122 municipios con puntaje, riesgo estructural y monitoreo reciente (`3σ`).
+- `salida/alertas_3sigma_recientes.xlsx`: municipios que hoy superan el umbral histórico de `+3σ`.
+- `salida/resumen_departamental_el_nino.xlsx`: resumen agregado por departamento (33 departamentos).
+- `salida/catalogo_ciiu_agricola_502.xlsx`: catálogo oficial de las 502 clases CIIU Rev. 4 A.C. con la marca del sector agrícola.
 
 ## Renderizado
 

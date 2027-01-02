@@ -69,8 +69,8 @@ flowchart TD
         M3["Cubo 3D plotly + Mapas y Control 3σ"]
     end
     subgraph S4["ETAPA 4: Salidas Excel"]
-        O1["riesgo_municipal_el_nino.xlsx<br/>1.122 mpios + monitoreo 3σ"]
-        O2["focalizacion_cartera_el_nino.xlsx<br/>4 hojas: Mpios, Alertas, Dptos, CIIU"]
+        O1["riesgo_municipal_el_nino.xlsx<br/>alertas_3sigma_recientes.xlsx"]
+        O2["resumen_departamental_el_nino.xlsx<br/>catalogo_ciiu_agricola_502.xlsx"]
     end
     F1 --> P1 --> P2 & P3
     F2 --> P2 --> M1
@@ -109,7 +109,6 @@ library(tidyverse)
 library(httr)
 library(jsonlite)
 library(readxl)
-library(arrow)
 library(sf)
 library(cluster)
 library(plotly)
@@ -142,11 +141,9 @@ umbral_silueta <- 0.50
 umbral_desv_std <- 3.0
 k_objetivo <- 4L
 semilla_kmeans <- 2026L
-forzar_redescarga <- FALSE
 
 dir_salida <- "salida"
-dir_cache <- file.path(dir_salida, "cache_api")
-dir.create(dir_cache, recursive = TRUE, showWarnings = FALSE)
+dir.create(dir_salida, recursive = TRUE, showWarnings = FALSE)
 
 colores_riesgo <- c(
   "Bajo" = "#2B8CBE",
@@ -160,25 +157,23 @@ colores_riesgo <- c(
 
 ### Listado oficial de los 1.122 municipios (`DIVIPOLA`)
 
-Descargamos con `httr::RETRY()` la tabla oficial `DIVIPOLA` del DANE (`gdxc-w37w`) desde `datos.gov.co` y guardamos una copia local en `salida/cache_api/` para no depender de repetir la consulta en cada ejecución.
+Descargamos con `httr::RETRY()` la tabla oficial `DIVIPOLA` del DANE (`gdxc-w37w`) directamente desde `datos.gov.co`.
 
 ```{r}
 #| label: descargar-divipola
 
-ruta_cache_div <- file.path(dir_cache, "cache_divipola_gdxc_w37w.parquet")
-
-if (!forzar_redescarga && file.exists(ruta_cache_div)) {
-  divipola_crudo <- read_parquet(ruta_cache_div) |> as_tibble()
-} else {
-  resp_div <- RETRY(
-    "GET", "https://www.datos.gov.co/resource/gdxc-w37w.json",
-    query = list("$select" = "cod_dpto, dpto, cod_mpio, nom_mpio, latitud, longitud", "$order" = "cod_mpio ASC", "$limit" = "5000"),
-    timeout(30), times = 4
-  )
-  stop_for_status(resp_div)
-  divipola_crudo <- fromJSON(content(resp_div, as = "text", encoding = "UTF-8")) |> as_tibble()
-  write_parquet(divipola_crudo, ruta_cache_div)
-}
+resp_div <- RETRY(
+  "GET", "https://www.datos.gov.co/resource/gdxc-w37w.json",
+  query = list(
+    "$select" = "cod_dpto, dpto, cod_mpio, nom_mpio, latitud, longitud",
+    "$order" = "cod_mpio ASC",
+    "$limit" = "5000"
+  ),
+  timeout(30), times = 4
+)
+stop_for_status(resp_div)
+divipola_crudo <- fromJSON(content(resp_div, as = "text", encoding = "UTF-8")) |>
+  as_tibble()
 ```
 
 Guardamos `codigo_municipio` siempre como texto de 5 dígitos (`"05001"`) y `codigo_departamento` como texto de 2 dígitos (`"05"`) para no perder los ceros iniciales. Además, cambiamos las comas decimales de las coordenadas por puntos y limpiamos tildes y signos en los nombres para cruzar bien las tablas.
@@ -208,32 +203,29 @@ Consultamos en `nsz2-kzcq` las estaciones del IDEAM con registros de `TEMPERATUR
 ```{r}
 #| label: descargar-ideam-temp-precip
 
-cache_tmax <- file.path(dir_cache, "cache_ideam_normales_tmax_12m.parquet")
-if (!forzar_redescarga && file.exists(cache_tmax)) {
-  ideam_tmax_raw <- read_parquet(cache_tmax) |> as_tibble()
-} else {
-  r_tm <- RETRY(
-    "GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json",
-    query = list(
-      "$select" = "par_metro, c_digo, latitud, longitud, ene, feb, mar, abr, may, jun, jul, ago, sep, oct, nov, dic",
-      "$where" = "par_metro = 'TEMPERATURA MÁXIMA'", "$limit" = "10000"
-    ),
-    timeout(35), times = 4
-  )
-  stop_for_status(r_tm)
-  ideam_tmax_raw <- fromJSON(content(r_tm, as = "text", encoding = "UTF-8")) |> as_tibble()
-  write_parquet(ideam_tmax_raw, cache_tmax)
-}
+r_tm <- RETRY(
+  "GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json",
+  query = list(
+    "$select" = "par_metro, c_digo, latitud, longitud, ene, feb, mar, abr, may, jun, jul, ago, sep, oct, nov, dic",
+    "$where" = "par_metro = 'TEMPERATURA MÁXIMA'",
+    "$limit" = "10000"
+  ),
+  timeout(35), times = 4
+)
+stop_for_status(r_tm)
+ideam_tmax_raw <- fromJSON(content(r_tm, as = "text", encoding = "UTF-8")) |> as_tibble()
 
-cache_prec <- file.path(dir_cache, "cache_ideam_normales_precip.parquet")
-if (!forzar_redescarga && file.exists(cache_prec)) {
-  ideam_prec_raw <- read_parquet(cache_prec) |> as_tibble()
-} else {
-  r_pr <- RETRY("GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json", query = list("$select" = "c_digo, latitud, longitud, dic, ene, feb, anual", "$where" = "par_metro = 'PRECIPITACIÓN'", "$limit" = "50000"), timeout(35), times = 4)
-  stop_for_status(r_pr)
-  ideam_prec_raw <- fromJSON(content(r_pr, as = "text", encoding = "UTF-8")) |> as_tibble()
-  write_parquet(ideam_prec_raw, cache_prec)
-}
+r_pr <- RETRY(
+  "GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json",
+  query = list(
+    "$select" = "c_digo, latitud, longitud, dic, ene, feb, anual",
+    "$where" = "par_metro = 'PRECIPITACIÓN'",
+    "$limit" = "50000"
+  ),
+  timeout(35), times = 4
+)
+stop_for_status(r_pr)
+ideam_prec_raw <- fromJSON(content(r_pr, as = "text", encoding = "UTF-8")) |> as_tibble()
 ```
 
 Filtramos las coordenadas válidas dentro de Colombia, calculamos el calor promedio (°C) y la lluvia total (mm) de diciembre a febrero en cada estación, y asignamos a cada uno de los 1.122 municipios su estación más cercana con `sf::st_nearest_feature()`.
@@ -276,13 +268,14 @@ where_ungrd <- paste0(
   "upper(evento) like '%DESABASTECIMIENTO%' OR upper(evento) like '%RACIONAMIENTO%' OR upper(evento) like '%HELADA%')"
 )
 
-c_u1 <- file.path(dir_cache, "cache_ungrd_wwkg-r6te_2019_2026.parquet")
-c_u2 <- file.path(dir_cache, "cache_ungrd_rgre-6ak4_2019_2026.parquet")
-c_u3 <- file.path(dir_cache, "cache_ungrd_2343-nuqp_2019_2026.parquet")
+r_u1 <- RETRY("GET", "https://www.datos.gov.co/resource/wwkg-r6te.json", query = list("$select" = "fecha, departamento, municipio, evento, divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4)
+r_u2 <- RETRY("GET", "https://www.datos.gov.co/resource/rgre-6ak4.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4)
+r_u3 <- RETRY("GET", "https://www.datos.gov.co/resource/2343-nuqp.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4)
+stop_for_status(r_u1); stop_for_status(r_u2); stop_for_status(r_u3)
 
-u1 <- if (!forzar_redescarga && file.exists(c_u1)) read_parquet(c_u1) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/wwkg-r6te.json", query = list("$select" = "fecha, departamento, municipio, evento, divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
-u2 <- if (!forzar_redescarga && file.exists(c_u2)) read_parquet(c_u2) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/rgre-6ak4.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
-u3 <- if (!forzar_redescarga && file.exists(c_u3)) read_parquet(c_u3) |> as_tibble() else fromJSON(content(RETRY("GET", "https://www.datos.gov.co/resource/2343-nuqp.json", query = list("$select" = "fecha, departamento, municipio, evento, codificaci_n_segun_divipola", "$where" = where_ungrd, "$limit" = "50000"), timeout(35), times = 4), as = "text", encoding = "UTF-8")) |> as_tibble()
+u1 <- fromJSON(content(r_u1, as = "text", encoding = "UTF-8")) |> as_tibble()
+u2 <- fromJSON(content(r_u2, as = "text", encoding = "UTF-8")) |> as_tibble()
+u3 <- fromJSON(content(r_u3, as = "text", encoding = "UTF-8")) |> as_tibble()
 
 ungrd_apilado <- bind_rows(
   u1 |> mutate(cod_raw = as.character(divipola)),
@@ -654,27 +647,29 @@ Ahora descargamos con `httr::RETRY()` la temperatura máxima promedio de los úl
 ```{r}
 #| label: descargar-temp-reciente-57sv
 
-cache_57sv <- file.path(dir_cache, paste0("cache_ideam_57sv_monitoreo_", ventana_monitoreo_dias, "d.parquet"))
+r_mf <- RETRY(
+  "GET", "https://www.datos.gov.co/resource/57sv-p2fu.json",
+  query = list("$select" = "max(fechaobservacion) as max_f", "$limit" = "1"),
+  timeout(20), times = 4
+)
+stop_for_status(r_mf)
+f_fin_57 <- as.Date(str_sub(fromJSON(content(r_mf, as = "text", encoding = "UTF-8"))$max_f[1], 1, 10))
+f_ini_57 <- format(f_fin_57 - ventana_monitoreo_dias, "%Y-%m-%d")
 
-if (!forzar_redescarga && file.exists(cache_57sv)) {
-  temp_reciente_raw <- read_parquet(cache_57sv) |> as_tibble()
-} else {
-  r_mf <- RETRY("GET", "https://www.datos.gov.co/resource/57sv-p2fu.json", query = list("$select" = "max(fechaobservacion) as max_f", "$limit" = "1"), timeout(20), times = 4)
-  f_fin_57 <- as.Date(str_sub(fromJSON(content(r_mf, as = "text", encoding = "UTF-8"))$max_f[1], 1, 10))
-  f_ini_57 <- format(f_fin_57 - ventana_monitoreo_dias, "%Y-%m-%d")
-  r_57 <- RETRY(
-    "GET", "https://www.datos.gov.co/resource/57sv-p2fu.json",
-    query = list(
-      "$select" = "codigoestacion, avg(latitud) as lat, avg(longitud) as lon, avg(valorobservado) as media_rec, count(*) as n_obs",
-      "$where" = paste0("fechaobservacion >= '", f_ini_57, "T00:00:00.000' AND descripcionsensor = 'Temperatura máxima del Aire a 2 metros' AND valorobservado >= 0 AND valorobservado <= 48"),
-      "$group" = "codigoestacion", "$limit" = "5000"
-    ),
-    timeout(35), times = 4
-  )
-  stop_for_status(r_57)
-  temp_reciente_raw <- fromJSON(content(r_57, as = "text", encoding = "UTF-8")) |> as_tibble() |> mutate(ventana_hasta = format(f_fin_57, "%Y-%m-%d"))
-  write_parquet(temp_reciente_raw, cache_57sv)
-}
+r_57 <- RETRY(
+  "GET", "https://www.datos.gov.co/resource/57sv-p2fu.json",
+  query = list(
+    "$select" = "codigoestacion, avg(latitud) as lat, avg(longitud) as lon, avg(valorobservado) as media_rec, count(*) as n_obs",
+    "$where" = paste0("fechaobservacion >= '", f_ini_57, "T00:00:00.000' AND descripcionsensor = 'Temperatura máxima del Aire a 2 metros' AND valorobservado >= 0 AND valorobservado <= 48"),
+    "$group" = "codigoestacion",
+    "$limit" = "5000"
+  ),
+  timeout(35), times = 4
+)
+stop_for_status(r_57)
+temp_reciente_raw <- fromJSON(content(r_57, as = "text", encoding = "UTF-8")) |>
+  as_tibble() |>
+  mutate(ventana_hasta = format(f_fin_57, "%Y-%m-%d"))
 ```
 
 Asociamos cada municipio a su estación automática más cercana, calculamos cuántas desviaciones estándar se aleja de su normal histórica (@eq-umbral-3sd), marcamos los que superan `+3σ` y actualizamos `riesgo_monitoreado`.
@@ -860,11 +855,9 @@ Descargamos los límites de los 33 departamentos desde `geoBoundaries` con `httr
 ```{r}
 #| label: preparar-capas-mapas
 
-ruta_geojson <- file.path(dir_cache, "colombia_dptos_adm1.geojson")
-if (forzar_redescarga || !file.exists(ruta_geojson)) {
-  meta_gb <- fromJSON(content(RETRY("GET", "https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/", timeout(20), times = 4), as = "text", encoding = "UTF-8"))
-  stop_for_status(RETRY("GET", meta_gb$simplifiedGeometryGeoJSON, write_disk(ruta_geojson, overwrite = TRUE), timeout(25), times = 4))
-}
+ruta_geojson <- file.path(tempdir(), "colombia_dptos_adm1.geojson")
+meta_gb <- fromJSON(content(RETRY("GET", "https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/", timeout(20), times = 4), as = "text", encoding = "UTF-8"))
+stop_for_status(RETRY("GET", meta_gb$simplifiedGeometryGeoJSON, write_disk(ruta_geojson, overwrite = TRUE), timeout(25), times = 4))
 
 dptos_sf <- st_read(ruta_geojson, quiet = TRUE) |> select(shapeName, geometry)
 mpios_mapa_sf <- st_as_sf(riesgo_municipal, coords = c("longitud", "latitud"), crs = 4326)
@@ -925,10 +918,8 @@ Descargamos del DANE el catálogo oficial de 502 actividades económicas (`CIIU 
 ```{r}
 #| label: descargar-clasificar-ciiu
 
-ruta_ciiu <- file.path(dir_cache, "Estructura-detallada-CIIU-4AC-2022.xlsx")
-if (forzar_redescarga || !file.exists(ruta_ciiu)) {
-  stop_for_status(RETRY("GET", "https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx", write_disk(ruta_ciiu, overwrite = TRUE), timeout(30), times = 4))
-}
+ruta_ciiu <- file.path(tempdir(), "Estructura-detallada-CIIU-4AC-2022.xlsx")
+stop_for_status(RETRY("GET", "https://www.dane.gov.co/files/sen/nomenclatura/ciiu/Estructura-detallada-CIIU-4AC-2022.xlsx", write_disk(ruta_ciiu, overwrite = TRUE), timeout(30), times = 4))
 
 cod_agro_61 <- c(
   "0111", "0112", "0113", "0114", "0115", "0119", "0121", "0122", "0123", "0124", "0125", "0126", "0127", "0128", "0129", "0130", "0150", "0161", "0163", "0164",
@@ -946,7 +937,12 @@ catalogo_ciiu_502 <- read_excel(ruta_ciiu, sheet = 1, col_types = "text") |>
   arrange(ciiu_4d)
 ```
 
-Por último, guardamos dos libros de Excel en `salida/` con formato de tabla y autofiltros (`asTable = TRUE`): `riesgo_municipal_el_nino.xlsx`, con los 1.122 municipios y su monitoreo reciente, y `focalizacion_cartera_el_nino.xlsx`, que reúne cuatro hojas (`Riesgo_Municipal`, `Alertas_3Sigma_Recientes`, `Resumen_Departamental` y `Catalogo_CIIU_502`) listas para cruzar con una cartera real.
+Por último, guardamos cada tabla en su propio archivo de Excel en `salida/`, todos con formato de tabla y autofiltros (`asTable = TRUE`):
+
+- `salida/riesgo_municipal_el_nino.xlsx`: los 1.122 municipios con su puntaje, riesgo estructural y monitoreo reciente.
+- `salida/alertas_3sigma_recientes.xlsx`: solo los municipios que hoy superan el umbral de `+3σ`.
+- `salida/resumen_departamental_el_nino.xlsx`: el resumen agregado de los 33 departamentos.
+- `salida/catalogo_ciiu_agricola_502.xlsx`: las 502 clases CIIU oficiales con la marca del sector agrícola.
 
 ```{r}
 #| label: exportar-excel-salida
@@ -962,22 +958,10 @@ tabla_excel_municipios <- riesgo_municipal |>
   ) |>
   arrange(desc(puntaje_riesgo), codigo_municipio)
 
-write.xlsx(
-  x = list(Riesgo_Municipal = tabla_excel_municipios),
-  file = file.path(dir_salida, "riesgo_municipal_el_nino.xlsx"),
-  asTable = TRUE, overwrite = TRUE
-)
-
-write.xlsx(
-  x = list(
-    Riesgo_Municipal = tabla_excel_municipios,
-    Alertas_3Sigma_Recientes = filter(tabla_excel_municipios, alerta_3sd == "Sí"),
-    Resumen_Departamental = resumen_departamental,
-    Catalogo_CIIU_502 = catalogo_ciiu_502
-  ),
-  file = file.path(dir_salida, "focalizacion_cartera_el_nino.xlsx"),
-  asTable = TRUE, overwrite = TRUE
-)
+write.xlsx(list(Riesgo_Municipal = tabla_excel_municipios), file.path(dir_salida, "riesgo_municipal_el_nino.xlsx"), asTable = TRUE, overwrite = TRUE)
+write.xlsx(list(Alertas_3Sigma = filter(tabla_excel_municipios, alerta_3sd == "Sí")), file.path(dir_salida, "alertas_3sigma_recientes.xlsx"), asTable = TRUE, overwrite = TRUE)
+write.xlsx(list(Resumen_Departamental = resumen_departamental), file.path(dir_salida, "resumen_departamental_el_nino.xlsx"), asTable = TRUE, overwrite = TRUE)
+write.xlsx(list(Catalogo_CIIU_502 = catalogo_ciiu_502), file.path(dir_salida, "catalogo_ciiu_agricola_502.xlsx"), asTable = TRUE, overwrite = TRUE)
 ```
 
 En la @tbl-preview-excel se ven las primeras 10 filas de `salida/riesgo_municipal_el_nino.xlsx`:

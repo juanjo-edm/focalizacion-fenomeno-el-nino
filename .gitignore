@@ -7,6 +7,4 @@
 *.html
 .DS_Store
 ~$*
-
-# Caché cruda de consultas API
-salida/cache_api/*
+rsconnect/

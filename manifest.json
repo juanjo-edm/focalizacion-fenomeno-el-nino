@@ -211,40 +211,6 @@
         "Archs": "S7.so.dSYM"
       }
     },
-    "arrow": {
-      "Source": "CRAN",
-      "Repository": "https://cloud.r-project.org",
-      "description": {
-        "Package": "arrow",
-        "Title": "Integration to 'Apache' 'Arrow'",
-        "Version": "23.0.1.1",
-        "Authors@R": "c(\n    person(\"Neal\", \"Richardson\", email = \"neal.p.richardson@gmail.com\", role = c(\"aut\")),\n    person(\"Ian\", \"Cook\", email = \"ianmcook@gmail.com\", role = c(\"aut\")),\n    person(\"Nic\", \"Crane\", email = \"thisisnic@gmail.com\", role = c(\"aut\")),\n    person(\"Dewey\", \"Dunnington\", role = c(\"aut\"), email = \"dewey@fishandwhistle.net\", comment = c(ORCID = \"0000-0002-9415-4582\")),\n    person(\"Romain\", \"Fran\\u00e7ois\", role = c(\"aut\"), comment = c(ORCID = \"0000-0002-2444-4226\")),\n    person(\"Jonathan\", \"Keane\", email = \"jkeane@gmail.com\", role = c(\"aut\", \"cre\")),\n    person(\"Bryce\", \"Mecum\", email = \"brycemecum@gmail.com\", role = c(\"aut\")),\n    person(\"Drago\\u0219\", \"Moldovan-Gr\\u00fcnfeld\", email = \"dragos.mold@gmail.com\", role = c(\"aut\")),\n    person(\"Jeroen\", \"Ooms\", email = \"jeroen@berkeley.edu\", role = c(\"aut\")),\n    person(\"Jacob\", \"Wujciak-Jens\", email = \"jacob@wujciak.de\", role = c(\"aut\")),\n    person(\"Javier\", \"Luraschi\", email = \"javier@rstudio.com\", role = c(\"ctb\")),\n    person(\"Karl\", \"Dunkle Werner\", email = \"karldw@users.noreply.github.com\", role = c(\"ctb\"), comment = c(ORCID = \"0000-0003-0523-7309\")),\n    person(\"Jeffrey\", \"Wong\", email = \"jeffreyw@netflix.com\", role = c(\"ctb\")),\n    person(\"Apache Arrow\", email = \"dev@arrow.apache.org\", role = c(\"aut\", \"cph\"))\n  )",
-        "Description": "'Apache' 'Arrow' <https://arrow.apache.org/> is a cross-language\n    development platform for in-memory data. It specifies a standardized\n    language-independent columnar memory format for flat and hierarchical data,\n    organized for efficient analytic operations on modern hardware. This\n    package provides an interface to the 'Arrow C++' library.",
-        "Depends": "R (>= 4.1)",
-        "License": "Apache License (>= 2.0)",
-        "URL": "https://github.com/apache/arrow/, https://arrow.apache.org/docs/r/",
-        "BugReports": "https://github.com/apache/arrow/issues",
-        "Encoding": "UTF-8",
-        "Language": "en-US",
-        "SystemRequirements": "C++20; for AWS S3 support on Linux, libcurl and\nopenssl (optional); cmake >= 3.26 (build-time only, and only\nfor full source build)",
-        "Biarch": "true",
-        "Imports": "assertthat, bit64 (>= 0.9-7), glue, methods, purrr, R6, rlang\n(>= 1.0.0), stats, tidyselect (>= 1.0.0), utils, vctrs",
-        "RoxygenNote": "7.3.3",
-        "Config/testthat/edition": "3",
-        "Config/build/bootstrap": "TRUE",
-        "Suggests": "blob, curl, cli, DBI, dbplyr, decor, distro, dplyr, duckdb\n(>= 0.2.8), hms, jsonlite, knitr, lubridate, pillar, pkgload,\nreticulate, rmarkdown, stringi, stringr, sys, testthat (>=\n3.1.0), tibble, tzdb, withr",
-        "LinkingTo": "cpp11 (>= 0.4.2)",
-        "Collate": "'arrowExports.R' 'enums.R' 'arrow-object.R' 'type.R'\n'array-data.R' 'arrow-datum.R' 'array.R' 'arrow-info.R'\n'arrow-package.R' 'arrow-tabular.R' 'buffer.R'\n'chunked-array.R' 'io.R' 'compression.R' 'scalar.R' 'compute.R'\n'config.R' 'csv.R' 'dataset.R' 'dataset-factory.R'\n'dataset-format.R' 'dataset-partition.R' 'dataset-scan.R'\n'dataset-write.R' 'dictionary.R' 'dplyr-across.R'\n'dplyr-arrange.R' 'dplyr-by.R' 'dplyr-collect.R'\n'dplyr-count.R' 'dplyr-datetime-helpers.R' 'dplyr-distinct.R'\n'dplyr-eval.R' 'dplyr-filter.R' 'dplyr-funcs-agg.R'\n'dplyr-funcs-augmented.R' 'dplyr-funcs-conditional.R'\n'dplyr-funcs-datetime.R' 'dplyr-funcs-doc.R'\n'dplyr-funcs-math.R' 'dplyr-funcs-simple.R'\n'dplyr-funcs-string.R' 'dplyr-funcs-type.R' 'expression.R'\n'dplyr-funcs.R' 'dplyr-glimpse.R' 'dplyr-group-by.R'\n'dplyr-join.R' 'dplyr-mutate.R' 'dplyr-select.R'\n'dplyr-slice.R' 'dplyr-summarize.R' 'dplyr-union.R'\n'record-batch.R' 'table.R' 'dplyr.R' 'duckdb.R' 'extension.R'\n'feather.R' 'field.R' 'filesystem.R' 'flight.R'\n'install-arrow.R' 'ipc-stream.R' 'json.R' 'memory-pool.R'\n'message.R' 'metadata.R' 'parquet.R' 'python.R'\n'query-engine.R' 'record-batch-reader.R'\n'record-batch-writer.R' 'reexports-bit64.R'\n'reexports-tidyselect.R' 'schema.R' 'udf.R' 'util.R'",
-        "NeedsCompilation": "yes",
-        "Packaged": "2026-02-24 02:33:40 UTC; jkeane",
-        "Author": "Neal Richardson [aut],\n  Ian Cook [aut],\n  Nic Crane [aut],\n  Dewey Dunnington [aut] (ORCID: <https://orcid.org/0000-0002-9415-4582>),\n  Romain François [aut] (ORCID: <https://orcid.org/0000-0002-2444-4226>),\n  Jonathan Keane [aut, cre],\n  Bryce Mecum [aut],\n  Dragoș Moldovan-Grünfeld [aut],\n  Jeroen Ooms [aut],\n  Jacob Wujciak-Jens [aut],\n  Javier Luraschi [ctb],\n  Karl Dunkle Werner [ctb] (ORCID:\n    <https://orcid.org/0000-0003-0523-7309>),\n  Jeffrey Wong [ctb],\n  Apache Arrow [aut, cph]",
-        "Maintainer": "Jonathan Keane <jkeane@gmail.com>",
-        "Repository": "CRAN",
-        "Date/Publication": "2026-02-24 16:20:02 UTC",
-        "Built": "R 4.4.3; aarch64-apple-darwin20; 2026-02-24 18:40:18 UTC; unix",
-        "Archs": "arrow.so.dSYM"
-      }
-    },
     "askpass": {
       "Source": "CRAN",
       "Repository": "https://cloud.r-project.org",
@@ -271,29 +237,6 @@
         "Date/Publication": "2024-10-04 07:20:03 UTC",
         "Built": "R 4.4.1; aarch64-apple-darwin20; 2024-10-04 08:14:07 UTC; unix",
         "Archs": "askpass.so.dSYM"
-      }
-    },
-    "assertthat": {
-      "Source": "CRAN",
-      "Repository": "https://cloud.r-project.org",
-      "description": {
-        "Package": "assertthat",
-        "Title": "Easy Pre and Post Assertions",
-        "Version": "0.2.1",
-        "Authors@R": "\n  person(\"Hadley\", \"Wickham\", , \"hadley@rstudio.com\", c(\"aut\", \"cre\"))",
-        "Description": "An extension to stopifnot() that makes it easy to declare \n    the pre and post conditions that you code should satisfy, while also \n    producing friendly error messages so that your users know what's gone\n    wrong.",
-        "License": "GPL-3",
-        "Imports": "tools",
-        "Suggests": "testthat, covr",
-        "RoxygenNote": "6.0.1",
-        "Collate": "'assert-that.r' 'on-failure.r' 'assertions-file.r'\n'assertions-scalar.R' 'assertions.r' 'base.r'\n'base-comparison.r' 'base-is.r' 'base-logical.r' 'base-misc.r'\n'utils.r' 'validate-that.R'",
-        "NeedsCompilation": "no",
-        "Packaged": "2019-03-21 13:11:01 UTC; hadley",
-        "Author": "Hadley Wickham [aut, cre]",
-        "Maintainer": "Hadley Wickham <hadley@rstudio.com>",
-        "Repository": "CRAN",
-        "Date/Publication": "2019-03-21 14:53:46 UTC",
-        "Built": "R 4.4.1; ; 2025-02-01 04:50:43 UTC; unix"
       }
     },
     "backports": {
@@ -3616,46 +3559,25 @@
   },
   "files": {
     "Cuaderno_Metodologia.html": {
-      "checksum": "e2f906d46ca0c3ddc03c99b78f99b985"
+      "checksum": "8db6e1d815958a71141257cd951a8ad1"
     },
     "Cuaderno_Metodologia.qmd": {
-      "checksum": "45a19bbd6154e639c9a5ab2886490f5a"
+      "checksum": "16810b4e9e8e1c00992d6803d618662b"
     },
     "README.md": {
-      "checksum": "0244b19a87000b9630531abf9b288795"
+      "checksum": "8014f5d517aff72e6d02271cc63b27cd"
     },
-    "salida/cache_api/cache_divipola_gdxc_w37w.parquet": {
-      "checksum": "63e2ed852d5756d0da95dadaace81ca2"
+    "salida/alertas_3sigma_recientes.xlsx": {
+      "checksum": "ed1a21dcd3378469192b822474f7f476"
     },
-    "salida/cache_api/cache_ideam_57sv_p2fu_90d.parquet": {
-      "checksum": "d2c17dbafe70e89bb1f7ef90097c65cf"
+    "salida/catalogo_ciiu_agricola_502.xlsx": {
+      "checksum": "b8ee9770edd74d81f6c95f70b5526b12"
     },
-    "salida/cache_api/cache_ideam_normales_precip.parquet": {
-      "checksum": "29b96923b3eba97ee87fd79a5ab07254"
-    },
-    "salida/cache_api/cache_ideam_normales_temperatura.parquet": {
-      "checksum": "489bae60014b29859f4da9d445ed6c49"
-    },
-    "salida/cache_api/cache_ungrd_2343-nuqp_2019_2026.parquet": {
-      "checksum": "fc775be3a4f194c41620569a22884a68"
-    },
-    "salida/cache_api/cache_ungrd_rgre-6ak4_2019_2026.parquet": {
-      "checksum": "50e4ae1fddd9cdef521193ccb4a32a62"
-    },
-    "salida/cache_api/cache_ungrd_wwkg-r6te_2019_2026.parquet": {
-      "checksum": "31f5c851777581f18026e9470094d7e7"
-    },
-    "salida/cache_api/colombia_dptos_adm1.geojson": {
-      "checksum": "c7cd96c374794efd98df8c55551603ea"
-    },
-    "salida/cache_api/Estructura-detallada-CIIU-4AC-2022.xlsx": {
-      "checksum": "c1ced4a6fb3d58d3a610c40162146946"
-    },
-    "salida/focalizacion_cartera_el_nino.xlsx": {
-      "checksum": "658ceb007ec63623b4ef4b38a18225a3"
+    "salida/resumen_departamental_el_nino.xlsx": {
+      "checksum": "a09d30d44459d85d2e29dfdc98a94e35"
     },
     "salida/riesgo_municipal_el_nino.xlsx": {
-      "checksum": "a889e191143ae83e4772759adee901ba"
+      "checksum": "ecf3b4d4378460cb6c15fe017c230c45"
     }
   },
   "users": null
