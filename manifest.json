@@ -3813,25 +3813,25 @@
   },
   "files": {
     "Cuaderno_Metodologia.html": {
-      "checksum": "7efbbbc37696e562a66148c14ca4d26b"
+      "checksum": "3ec6c541404d66b3dcdc56588da61d18"
     },
     "Cuaderno_Metodologia.qmd": {
-      "checksum": "fa3175536245449252df8d1ac5c9aa8b"
+      "checksum": "3949e3bce86c16f3b38cc1e700082e9b"
     },
     "README.md": {
       "checksum": "83c03c31a6fdfe5b88ee1a86eac0b76d"
     },
     "salida/alertas_3sigma_recientes.xlsx": {
-      "checksum": "b51079e7858b56c12fc5b14287ad18bc"
+      "checksum": "955a9d7f35af5c27390bde80baff9baa"
     },
     "salida/catalogo_ciiu_agricola_502.xlsx": {
-      "checksum": "7da0580eafa61340e70a477773486401"
+      "checksum": "d300e236587fb3eced8e2584270d8bfb"
     },
     "salida/resumen_departamental_el_nino.xlsx": {
-      "checksum": "4d85a5015626187b27cd532a78fa26f3"
+      "checksum": "a396bbebe0c2256fad936919f5b9b75d"
     },
     "salida/riesgo_municipal_el_nino.xlsx": {
-      "checksum": "4b413f5edb54ed67b819b7aace6acb66"
+      "checksum": "c2e207a55e0a08c096bf042c03063bf2"
     }
   },
   "users": null

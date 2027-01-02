@@ -15,6 +15,7 @@ format:
     code-summary: "Mostrar código R"
     code-tools: true
     embed-resources: true
+    pandoc-args: ["+RTS", "-M512m", "-RTS"]
     theme: cosmo
     df-print: paged
     mermaid:
@@ -888,24 +889,20 @@ ruta_geojson <- file.path(tempdir(), "colombia_dptos_adm1.geojson")
 meta_gb <- fromJSON(content(RETRY("GET", "https://www.geoboundaries.org/api/current/gbOpen/COL/ADM1/", timeout(20), times = 4), as = "text", encoding = "UTF-8"))
 stop_for_status(RETRY("GET", meta_gb$simplifiedGeometryGeoJSON, write_disk(ruta_geojson, overwrite = TRUE), timeout(25), times = 4))
 
-dptos_sf <- st_read(ruta_geojson, quiet = TRUE) |> select(shapeName, geometry)
+dptos_raw_sf <- st_read(ruta_geojson, quiet = TRUE) |> select(shapeName, geometry)
 mpios_mapa_sf <- st_as_sf(riesgo_municipal, coords = c("longitud", "latitud"), crs = 4326)
+puente_dptos <- st_join(dptos_raw_sf, select(mpios_mapa_sf, codigo_departamento)) |>
+  st_drop_geometry() |> count(shapeName, codigo_departamento, sort = TRUE) |> distinct(shapeName, .keep_all = TRUE)
 
-puente_dptos <- st_join(dptos_sf, select(mpios_mapa_sf, codigo_departamento)) |>
-  st_drop_geometry() |>
-  count(shapeName, codigo_departamento, sort = TRUE) |>
-  distinct(shapeName, .keep_all = TRUE)
-
+dptos_sf <- dptos_raw_sf |> st_simplify(dTolerance = 1200, preserveTopology = TRUE) |> st_set_precision(10000) |> st_make_valid()
 dptos_coropletico_sf <- dptos_sf |>
-  left_join(puente_dptos, by = "shapeName") |>
-  left_join(resumen_departamental, by = "codigo_departamento") |>
-  mutate(
+  left_join(puente_dptos, by = "shapeName") |> left_join(resumen_departamental, by = "codigo_departamento") |>
+  transmute(
     pct_mpios_alto = coalesce(pct_alto_y_muy_alto, 0),
     label_dpto = paste0(coalesce(nombre_departamento, shapeName), " | Alto y Muy Alto: ", pct_mpios_alto, "% | Puntaje medio: ", puntaje_promedio),
     popup_dpto = paste0(
       "<b>", coalesce(nombre_departamento, shapeName), "</b><br>Total municipios: ", total_municipios,
-      "<br>Muy Alto: <b>", mpios_muy_alto, "</b> | Alto: <b>", mpios_alto, "</b>",
-      "<br>Medio: ", mpios_medio, " | Bajo: ", mpios_bajo,
+      "<br>Muy Alto: <b>", mpios_muy_alto, "</b> | Alto: <b>", mpios_alto, "</b> | Medio: ", mpios_medio, " | Bajo: ", mpios_bajo,
       "<br>Alertas +3σ activas: <b>", mpios_alerta_3sd, "</b><br>Puntaje promedio: <b>", puntaje_promedio, "/100</b>"
     )
   )
@@ -998,7 +995,11 @@ pip_adm2 <- st_join(select(adm2_raw_sf, poly_id, gb_norm), select(mpios_sf, codi
   distinct(poly_id, .keep_all = TRUE)
 
 idx_adm2_near <- st_nearest_feature(adm2_raw_sf, mpios_sf)
-adm2_sf <- st_simplify(select(adm2_raw_sf, poly_id, geometry), dTolerance = 900, preserveTopology = TRUE)
+adm2_sf <- select(adm2_raw_sf, poly_id, geometry) |>
+  st_simplify(dTolerance = 1600, preserveTopology = TRUE) |>
+  st_set_precision(10000) |>
+  st_make_valid()
+rm(adm2_raw_sf)
 ```
 
 Unimos los polígonos municipales con `riesgo_municipal` y preparamos tanto la etiqueta rápida de cursor como la ventana emergente con el puntaje, las tres variables climáticas e históricas y el estado del monitoreo `3σ`.
