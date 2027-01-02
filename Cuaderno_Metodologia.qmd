@@ -679,21 +679,33 @@ ggplot(variables_cluster_long, aes(x = riesgo, y = valor, fill = riesgo)) +
 
 ### Cómo se calculan los umbrales de `3σ` y cuándo sube el riesgo
 
-Las normales climáticas del IDEAM (`nsz2-kzcq`, 1991 a 2020) son la referencia ideal para saber qué tan expuesto está un municipio históricamente, pero no dicen si hoy está haciendo un calor fuera de lo normal. Para sumar temperaturas recientes sin desajustar los cuatro grupos estructurales (`Bajo`, `Medio`, `Alto` y `Muy Alto`), calculamos para cada municipio $i$ su promedio y su variación mensual normal a partir de los 12 meses históricos (`ene` a `dic`). Fijamos un mínimo de $\sigma \ge 0{,}5\,^\circ\text{C}$ para que en zonas con poca variación a lo largo del año un cambio mínimo de temperatura no dispare falsas alarmas:
+Las normales climáticas del IDEAM (`nsz2-kzcq`, 1991 a 2020) muestran qué tan expuesto ha estado un municipio históricamente, pero necesitamos saber si en los últimos 30 días está viviendo un calor fuera de lo habitual sin desarmar los cuatro grupos estructurales (`Bajo`, `Medio`, `Alto` y `Muy Alto`).
+
+A diferencia de la sección 3, donde usamos únicamente el trimestre más seco (`dic`, `ene` y `feb`), aquí tomamos los 12 meses completos del año (`enero` a `diciembre`, $m = 1, \dots, 12$) de `TEMPERATURA MÁXIMA` para cada municipio $i$. Usar el año entero responde a dos razones prácticas: primero, el monitoreo de los últimos 30 días puede ejecutarse en cualquier mes del calendario y en varios municipios los picos locales de calor ocurren a mitad de año (julio o agosto) y no en enero; segundo, contar con los 12 meses da una base estable para medir cuánto oscila normalmente la temperatura entre temporadas frescas y cálidas, mientras que con solo 3 meses la estimación sería muy volátil:
 
 $$
 \mu_{\text{hist},i} = \frac{1}{12}\sum_{m=1}^{12} T_{\max,i,m}, \qquad
 \sigma_{\text{hist},i} = \max\!\left(\sqrt{\frac{1}{11}\sum_{m=1}^{12}\left(T_{\max,i,m} - \mu_{\text{hist},i}\right)^2},\; 0{,}5\,^\circ\text{C}\right)
 $$ {#eq-baseline-hist}
 
-Con @eq-baseline-hist definimos el límite de alerta extrema (`3σ`, tres desviaciones estándar por encima de lo habitual) y comparamos ese límite contra la temperatura máxima promedio $\bar{T}_{\text{reciente},i}$ que reportaron las estaciones automáticas del IDEAM (`57sv-p2fu`) en los últimos `r ventana_monitoreo_dias` días:
+Cada parte de @eq-baseline-hist cumple un papel concreto:
+
+- El promedio anual ($\mu_{\text{hist},i}$): suma las 12 temperaturas máximas mensuales del municipio y las divide entre `12` para obtener su nivel térmico habitual en el año.
+- La resta elevada al cuadrado, $(T_{\max,i,m} - \mu_{\text{hist},i})^2$: replica la fórmula clásica de la desviación estándar (`sd()` en R). Primero mide cuántos grados sube o baja cada mes frente al promedio anual. Si sumáramos esas diferencias sin elevarlas al cuadrado, los meses más calurosos (positivos) se cancelarían con los meses más frescos (negativos) y la suma daría `0`. Al elevar al cuadrado (`^2`), todas las distancias se vuelven positivas.
+- La división entre `11` (y no entre `12`): corresponde al ajuste estándar de muestra ($n - 1 = 12 - 1$, conocido como corrección de Bessel). Como medimos las variaciones respecto al promedio $\mu_{\text{hist},i}$ calculado con esos mismos 12 datos, gastamos un grado de libertad (si ya conoces el promedio y 11 meses, el mes 12 queda fijo automáticamente). Dividir entre `11` evita quedarnos cortos al estimar la variación real.
+- La raíz cuadrada ($\sqrt{\dots}$): como al elevar al cuadrado las unidades habían quedado en grados al cuadrado (`°C²`), la raíz devuelve la variación a grados Celsius (`°C`) reales.
+- El piso mínimo de `0,5 °C`, $\max(\dots, 0{,}5\,^\circ\text{C})$: en varios municipios ecuatoriales la temperatura máxima apenas cambia de un mes a otro (a veces oscila solo `0,2 °C` en todo el año). Sin ese mínimo de `0,5 °C`, una variación pequeña de `0,7 °C` equivaldría a más de `3` desviaciones estándar y encendería falsas alarmas.
+
+Con esa referencia fijamos en @eq-umbral-3sd el techo de alerta extrema (`3σ`, tres desviaciones estándar por encima del promedio anual, una barrera que supera incluso los meses históricamente más calurosos del municipio) y lo comparamos contra la temperatura máxima promedio $\bar{T}_{\text{reciente},i}$ registrada por las estaciones automáticas del IDEAM (`57sv-p2fu`) en los últimos `r ventana_monitoreo_dias` días:
 
 $$
 \text{Umbral}_{3\sigma,i} = \mu_{\text{hist},i} + 3\,\sigma_{\text{hist},i}, \qquad
 Z_{\text{actual},i} = \frac{\bar{T}_{\text{reciente},i} - \mu_{\text{hist},i}}{\sigma_{\text{hist},i}}
 $$ {#eq-umbral-3sd}
 
-Cuando un municipio alcanza $Z_{\text{actual},i} \ge 3{,}0$ (es decir, su temperatura reciente iguala o supera su umbral de `3σ`), se enciende `alerta_3sd = "Sí"` y su `riesgo_monitoreado` sube un escalón frente al riesgo estructural (`Bajo` pasa a `Medio`, `Medio` a `Alto` y `Alto` a `Muy Alto`, con tope en `Muy Alto`).
+Aquí $Z_{\text{actual},i}$ expresa en número de desviaciones estándar qué tan lejos está el calor de los últimos 30 días frente a la historia del municipio. Cuando $Z_{\text{actual},i} \ge 3{,}0$ (es decir, $\bar{T}_{\text{reciente},i}$ iguala o rebasa $\text{Umbral}_{3\sigma,i}$), se activa `alerta_3sd = "Sí"` y `riesgo_monitoreado` sube un escalón sobre el riesgo estructural (`Bajo` pasa a `Medio`, `Medio` a `Alto` y `Alto` a `Muy Alto`, con tope en `Muy Alto`).
+
+En el caso real de Río de Oro (Cesar, código `20614`, estación IDEAM `16055010`), sus 12 promedios mensuales históricos van desde `25,6 °C` en enero hasta `28,2 °C` en julio, lo que arroja una media anual $\mu_{\text{hist}} = 26{,}85\,^\circ\text{C}$ y una desviación estándar $\sigma_{\text{hist}} = 0{,}87\,^\circ\text{C}$ (por encima del piso de `0,5 °C`). Su límite extremo queda fijo en $\text{Umbral}_{3\sigma} = 26{,}85 + 3 \times 0{,}874 = 29{,}47\,^\circ\text{C}$, superando por más de un grado incluso a su mes más caluroso del año (`28,2 °C`). Frente a una media reciente de `30,32 °C` en los últimos 30 días (`57sv-p2fu`, cifra que se actualiza de forma dinámica cada vez que se corre el cuaderno), el cálculo da $Z_{\text{actual}} = (30{,}32 - 26{,}85) / 0{,}87 \approx +3{,}99$: al rebasar `3,0`, activa la alerta y sube de `Alto` a `Muy Alto`.
 
 ### Cálculo de la referencia histórica y descarga de temperaturas recientes
 
