@@ -404,13 +404,17 @@ ggplot(cor_3f, aes(x = var_x, y = var_y, fill = r)) +
 
 El `puntaje_riesgo` para cada municipio $i \in \{1, \dots, 1.122\}$ se arma en tres pasos sencillos:
 
-1. Llevar las tres variables a la misma escala y dirección (a mayor valor, mayor riesgo): como mezclamos °C, milímetros de lluvia y número de emergencias, convertimos cada variable a una escala común con media `0` y desviación estándar `1` (puntaje Z) para que ninguna domine solo por tener números más grandes. En lluvia y emergencias aplicamos un logaritmo $\ln(1 + x)$ para que unos pocos municipios con cifras extremas no distorsionen la escala, e invertimos el signo de la lluvia para premiar la escasez de agua:
+1. Llevar las tres variables a la misma escala y dirección (a mayor valor, mayor riesgo): como mezclamos °C, milímetros de lluvia y número de emergencias, convertimos cada variable a una escala común con media `0` y desviación estándar `1` (puntaje Z) para que ninguna domine solo por tener números más grandes. En lluvia y emergencias aplicamos además un logaritmo $\ln(1 + x)$ para que unos pocos municipios con cifras extremas no distorsionen toda la escala:
 
 $$
 z_{1,i} = \frac{T_{\max,i} - \mu_{T_{\max}}}{\sigma_{T_{\max}}}, \qquad
 z_{2,i} = -\frac{\ln(1 + P_{\text{seco},i}) - \mu_{\ln P}}{\sigma_{\ln P}}, \qquad
 z_{3,i} = \frac{\ln(1 + E_{\text{UNGRD},i}) - \mu_{\ln E}}{\sigma_{\ln E}}
 $$ {#eq-z-scores}
+
+   ¿Por qué $z_{2,i}$ lleva un signo menos (`-`) adelante? Porque la lluvia va en sentido contrario al riesgo de sequía. En temperatura ($z_{1,i}$) y en emergencias ($z_{3,i}$), estar por encima del promedio nacional significa más riesgo, así que la resta $(x - \mu)$ ya da positiva y suma puntos. Con la precipitación ocurre al revés: menos milímetros de lluvia implican mayor exposición a El Niño. Por ejemplo, tomando un promedio nacional en logaritmo cercano a `5,2` (unos `180 mm` en el trimestre):
+   - En un municipio muy seco como Manaure (La Guajira, cerca de `15 mm`), la resta original da negativa ($\ln(1 + 15) - 5{,}2 \approx -2{,}43$) porque llueve menos que el promedio; sin corregir el signo, eso le restaría riesgo en lugar de sumárselo. Al poner el signo menos adelante, $-(-2{,}43)$ se vuelve `+2,43` y suma puntaje por escasez de agua.
+   - En un municipio muy lluvioso como Quibdó (Chocó, cerca de `1.500 mm`), la resta original da positiva ($\ln(1 + 1500) - 5{,}2 \approx +2{,}11$). Con el signo menos pasa a `-2,11` y reduce su puntaje de sequía. De este modo las tres señales ($z_{1,i}, z_{2,i}, z_{3,i}$) apuntan hacia el mismo lado: un número más alto siempre indica mayor riesgo.
 
 2. Promediar las tres señales con el mismo peso (`1/3` cada una) a partir de @eq-z-scores:
 
