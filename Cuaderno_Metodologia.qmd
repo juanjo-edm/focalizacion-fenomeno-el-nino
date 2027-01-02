@@ -29,19 +29,19 @@ execute:
 
 Para medir el riesgo del Fenómeno de El Niño en los 1.122 municipios de Colombia (`DIVIPOLA`) sin repetir información, combinamos tres señales distintas que golpean directamente los ingresos del campo:
 
-1. Calor durante el día (`IDEAM`, 929 estaciones): temperatura máxima promedio en los meses más secos de El Niño (diciembre, enero y febrero, en °C). Cuando el calor sube demasiado, el suelo pierde agua más rápido, los cultivos sufren durante la floración y el ganado reduce su producción de leche y carne.
-2. Escasez de lluvia (`IDEAM`, 5.458 estaciones): lluvia acumulada en esos mismos tres meses (en mm), invertida para que menos lluvia represente más riesgo. Esto permite distinguir zonas cálidas pero muy lluviosas (como Chocó o la Amazonía, donde llueve casi todo el año) de regiones cálidas y secas (como el Caribe, los valles interandinos y los Llanos), donde la falta de agua seca pasturas y cosechas.
+1. Calor durante el día (`IDEAM`, 929 estaciones): temperatura máxima promedio en diciembre, enero y febrero (en °C). Seleccionamos estos tres meses porque durante el cierre y comienzo de año la franja ecuatorial de lluvias (Zona de Confluencia Intertropical) se desplaza hacia el sur del país y deja al Caribe, la región Andina y la Orinoquía en su temporada más seca, según documenta el [Atlas Climatológico del IDEAM](https://www.ideam.gov.co/nuestra-entidad/meteorologia/clima/atlas). Cuando además está activo el [Fenómeno de El Niño](https://www.ideam.gov.co/fenomeno-del-nino), ese déficit de lluvias y el calor diurno se acentúan, secando el suelo, afectando la floración de los cultivos y reduciendo la producción de leche y carne.
+2. Escasez de lluvia (`IDEAM`, 5.458 estaciones): lluvia acumulada en ese mismo trimestre de diciembre, enero y febrero (en mm), invertida para que menos lluvia represente más riesgo. Más adelante comprobamos con las 5.458 estaciones oficiales (@fig-lluvia-12-meses) que enero (`85,0 mm`), febrero (`95,1 mm`) y diciembre (`124,0 mm`) son efectivamente los tres meses con menor precipitación de todo el año en Colombia. Incluir esta señal permite distinguir zonas cálidas pero muy lluviosas (como Chocó o la Amazonía, donde llueve casi todo el año) de regiones cálidas y secas (como el Caribe, los valles interandinos y los Llanos), donde la falta de agua seca pasturas y cosechas.
 3. Emergencias ya ocurridas (`UNGRD`, 2019 a 2026): reportes oficiales de los cuatro eventos típicos de El Niño, que son sequías, desabastecimiento o racionamiento de agua, incendios de cobertura vegetal y heladas.
    - Las sequías y el desabastecimiento muestran cuándo se secan los acueductos rurales, los distritos de riego y los abrevaderos.
    - Los incendios forestales y vegetales reflejan pérdida directa de pastos, cultivos y bosques por resequedad extrema.
-   - Las heladas aparecen en zonas altas (Boyacá, Cundinamarca, Nariño y los Santanderes) porque durante El Niño hay menos nubes en la noche; sin esa capa de nubes, el calor del suelo se escapa rápido y la temperatura de la madrugada cae bajo `0 °C`, quemando papa, hortalizas, flores y pastos de lechería.
+   - Las heladas aparecen en zonas altas por encima de los 2.500 metros (Boyacá, Cundinamarca, Nariño y los Santanderes) porque durante la temporada seca y El Niño disminuyen la humedad y las nubes en la noche; sin esa capa de nubes que retenga el calor acumulado en el día, la temperatura cerca del suelo cae bajo `0 °C` en la madrugada y quema papa, hortalizas, flores y pastos lecheros, tal como explican los [informes técnicos de seguimiento del IDEAM](https://www.ideam.gov.co/file-download/download/public/6619) y las [alertas agrometeorológicas de la UNGRD y el IDEAM](https://portal.gestiondelriesgo.gov.co/Paginas/old_noticias/620.aspx).
    - Dejamos por fuera vendavales e inundaciones porque en Colombia suelen venir de tormentas de temporada lluviosa o de La Niña, así que incluirlos mezclaría otros fenómenos con la señal de El Niño.
 
 ::: {.callout-note}
-## Cómo se divide el modelo: base estructural y monitoreo reciente
+## Cómo se divide el modelo: base estructural y monitoreo de los últimos 30 días
 
 1. Base estructural (`k = 4`, silueta `>= 0.50`): resumimos las tres señales históricas en un puntaje de 0 a 100 y agrupamos los municipios con K-Means en cuatro niveles (`Bajo`, `Medio`, `Alto` y `Muy Alto`), asegurando que los grupos queden bien separados (silueta promedio `>= 0.50`).
-2. Monitoreo reciente (`57sv-p2fu`, umbral de `3σ`): con los 12 promedios mensuales históricos del IDEAM (`nsz2-kzcq`) calculamos el límite habitual de cada municipio ($\mu_{\text{hist}} + 3\sigma_{\text{hist}}$) y lo comparamos con las temperaturas máximas registradas en los últimos días por las estaciones automáticas (`57sv-p2fu`). Si un municipio supera ese límite, activa una alerta extrema y sube un nivel en `riesgo_monitoreado`.
+2. Monitoreo reciente (`57sv-p2fu`, últimos 30 días frente al umbral de `3σ`): con los 12 promedios mensuales históricos del IDEAM (`nsz2-kzcq`) calculamos el límite habitual de cada municipio ($\mu_{\text{hist}} + 3\sigma_{\text{hist}}$) y lo comparamos contra el promedio de las temperaturas máximas registradas en los últimos 30 días por las estaciones automáticas (`57sv-p2fu`). Si la media de esos últimos 30 días iguala o supera el límite de `3σ`, el municipio activa alerta extrema y sube un nivel en `riesgo_monitoreado`.
 :::
 
 ### Arquitectura de datos, preparación y modelamiento {#sec-arquitectura}
@@ -55,7 +55,7 @@ flowchart TD
     subgraph S1["ETAPA 1: Fuentes"]
         F1["DANE DIVIPOLA gdxc-w37w<br/>1.122 municipios y coordenadas"]
         F2["IDEAM Normales nsz2-kzcq<br/>Temp. Máx 12m y Lluvia Dic-Feb"]
-        F3["IDEAM Vivo 57sv-p2fu + UNGRD<br/>Temp. reciente y emergencias 19-26"]
+        F3["IDEAM Vivo 57sv-p2fu + UNGRD<br/>Temp. últimos 30 días y UNGRD 19-26"]
         F4["DANE CIIU Rev. 4 A.C. 2022<br/>Excel oficial de 502 clases"]
     end
     subgraph S2["ETAPA 2: Preparación"]
@@ -200,9 +200,9 @@ divipola_maestro <- divipola_crudo |>
   arrange(codigo_municipio)
 ```
 
-### Clima histórico del `IDEAM`: calor y lluvia en los meses secos
+### Clima histórico del `IDEAM`: por qué diciembre, enero y febrero
 
-Consultamos en `nsz2-kzcq` las estaciones del IDEAM con registros de `TEMPERATURA MÁXIMA` (929 estaciones) y `PRECIPITACIÓN` (5.458 estaciones) para los meses más secos de El Niño (diciembre, enero y febrero).
+Consultamos en `nsz2-kzcq` los 12 meses históricos de `TEMPERATURA MÁXIMA` (929 estaciones) y `PRECIPITACIÓN` (5.458 estaciones) del IDEAM (periodo 1991 a 2020).
 
 ```{r}
 #| label: descargar-ideam-temp-precip
@@ -222,7 +222,7 @@ ideam_tmax_raw <- fromJSON(content(r_tm, as = "text", encoding = "UTF-8")) |> as
 r_pr <- RETRY(
   "GET", "https://www.datos.gov.co/resource/nsz2-kzcq.json",
   query = list(
-    "$select" = "c_digo, latitud, longitud, dic, ene, feb, anual",
+    "$select" = "c_digo, latitud, longitud, ene, feb, mar, abr, may, jun, jul, ago, sep, oct, nov, dic",
     "$where" = "par_metro = 'PRECIPITACIÓN'",
     "$limit" = "50000"
   ),
@@ -230,6 +230,36 @@ r_pr <- RETRY(
 )
 stop_for_status(r_pr)
 ideam_prec_raw <- fromJSON(content(r_pr, as = "text", encoding = "UTF-8")) |> as_tibble()
+```
+
+Antes de cruzar por municipio, verificamos en los propios datos de las 5.458 estaciones cuáles son los meses con menos lluvia del año (@fig-lluvia-12-meses). Los promedios nacionales confirman la climatología del [IDEAM](https://www.ideam.gov.co/nuestra-entidad/meteorologia/clima/atlas): enero (`85,0 mm`), febrero (`95,1 mm`) y diciembre (`124,0 mm`) son los tres meses más secos de Colombia, con cerca de la mitad de la lluvia que cae en mayo (`232,1 mm`) u octubre (`239,1 mm`).
+
+```{r}
+#| label: fig-lluvia-12-meses
+#| fig-cap: "Lluvia mensual promedio en las 5.458 estaciones del IDEAM (1991-2020): diciembre, enero y febrero son los tres meses más secos."
+#| fig-alt: "Gráfico de barras de los 12 meses mostrando que enero con 85 mm, febrero con 95,1 mm y diciembre con 124 mm tienen la menor precipitación del año."
+
+orden_meses <- c("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+etq_meses <- c("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+
+lluvia_12m <- ideam_prec_raw |>
+  select(all_of(orden_meses)) |>
+  pivot_longer(everything(), names_to = "mes", values_to = "mm_txt") |>
+  mutate(mm = as.numeric(str_replace(mm_txt, ",", "."))) |>
+  filter(!is.na(mm), mm >= 0) |>
+  group_by(mes) |>
+  summarise(promedio_mm = round(mean(mm), 1), .groups = "drop") |>
+  mutate(
+    mes_lbl = factor(etq_meses[match(mes, orden_meses)], levels = etq_meses),
+    trimestre_seco = mes %in% c("dic", "ene", "feb")
+  )
+
+ggplot(lluvia_12m, aes(x = mes_lbl, y = promedio_mm, fill = trimestre_seco)) +
+  geom_col(width = 0.68) +
+  geom_text(aes(label = promedio_mm), vjust = -0.4, size = 3.3, fontface = "bold") +
+  scale_fill_manual(values = c("FALSE" = "#94A3B8", "TRUE" = "#D55E00"), labels = c("Resto del año", "Trimestre más seco (Dic-Ene-Feb)")) +
+  scale_y_continuous(limits = c(0, 270)) +
+  labs(title = "Promedio Mensual de Lluvia en Colombia (5.458 Estaciones IDEAM)", subtitle = "Enero (85 mm), febrero (95,1 mm) y diciembre (124 mm) son los tres meses más secos del año", x = NULL, y = "Precipitación promedio (mm)", fill = NULL)
 ```
 
 Filtramos las coordenadas válidas dentro de Colombia, calculamos el calor promedio (°C) y la lluvia total (mm) de diciembre a febrero en cada estación, y asignamos a cada uno de los 1.122 municipios su estación más cercana con `sf::st_nearest_feature()`.
@@ -420,9 +450,26 @@ ggplot(base_multifuente_mpios, aes(x = puntaje_riesgo)) +
   )
 ```
 
-### Elección de los cuatro niveles de riesgo y validación por silueta
+### Qué mide el índice de silueta y por qué exigimos `>= 0.50`
 
-Para agrupar los municipios sin cortes arbitrarios, probamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` y medimos qué tan bien separados quedan los grupos usando la silueta promedio (`cluster::silhouette()`). Elegimos `k = 4` porque cumple el mínimo exigido (`>= 0.50`, con un valor de `0,532`) y nos da cuatro niveles claros: `Bajo`, `Medio`, `Alto` y `Muy Alto`.
+Cuando dividimos 1.122 municipios en niveles de riesgo, queremos estar seguros de que los grupos reflejan escalones reales en los datos y no cortes arbitrarios. Para comprobarlo usamos el coeficiente de silueta formulado por [Rousseeuw (1987)](https://doi.org/10.1016/0377-0427(87)90125-7), cuya lógica e interpretación se resumen de forma visual en la @fig-guia-silueta.
+
+![Guía visual para entender el cálculo y la escala de interpretación del coeficiente de silueta.](img/coeficiente_silueta.jpg){#fig-guia-silueta width="92%"}
+
+La idea detrás de la fórmula es intuitiva. Para cada municipio $i$, comparamos dos distancias:
+
+1. Cercanía a su propio grupo, $a(i)$: qué tan parecido es su puntaje al de los demás municipios que quedaron en su mismo nivel de riesgo (buscamos que esta distancia sea pequeña).
+2. Lejanía frente al grupo vecino más próximo, $b(i)$: qué tan separado está de los municipios del nivel contiguo (buscamos que esta distancia sea grande).
+
+Al comparar ambas distancias obtenemos un valor $s(i)$ entre `-1` y `+1`:
+
+- Si se acerca a `+1`, el municipio está cómodo en el corazón de su grupo y bien lejos del grupo vecino.
+- Si ronda `0`, el municipio cayó justo en la frontera entre dos niveles, donde ambos grupos se rozan.
+- Si es negativo (hacia `-1`), el municipio quedó más cerca del grupo vecino que del suyo, señal de que fue mal ubicado.
+
+Promediando los 1.122 valores individuales obtenemos la silueta general del modelo. De acuerdo con la escala clásica establecida por [Kaufman y Rousseeuw (1990, capítulo 2, p. 88)](https://doi.org/10.1002/9780470316801), valores de `0.50` o menos indican grupos débiles o forzados (`0.26` a `0.50`), mientras que superar `0.50` es el criterio estándar para considerar válida una agrupación (`0.51` a `0.70` indica una estructura razonable con buena separación, y más de `0.70` una estructura fuerte).
+
+En el siguiente bloque probamos K-Means desde `k = 2` hasta `k = 7` sobre `puntaje_riesgo` (`cluster::silhouette()`). Elegimos `k = 4` porque alcanza una silueta promedio de `0,532` (dentro del tramo válido `>= 0.50`) y separa sin traslapes los cuatro niveles `Bajo`, `Medio`, `Alto` y `Muy Alto`.
 
 ```{r}
 #| label: tbl-silueta-multifuente
@@ -961,7 +1008,7 @@ pal_dptos <- colorNumeric(
 )
 
 leaflet(dptos_coropletico_sf) |>
-  addProviderTiles(providers$CartoDB.Positron) |>
+  addTiles() |>
   setView(lng = -73.5, lat = 4.3, zoom = 5) |>
   addPolygons(
     fillColor = ~pal_dptos(pct_mpios_alto), fillOpacity = 0.78,
@@ -1033,7 +1080,7 @@ En la @fig-leaflet-mpios puedes acercarte a cualquier municipio del país y usar
 pal_mpios <- colorFactor(palette = unname(colores_riesgo), levels = names(colores_riesgo))
 
 leaflet(mpios_poligonos_sf) |>
-  addProviderTiles(providers$CartoDB.Positron) |>
+  addTiles() |>
   setView(lng = -73.5, lat = 4.3, zoom = 5) |>
   addPolygons(
     group = "Riesgo Estructural", fillColor = ~pal_mpios(riesgo), fillOpacity = 0.78,
@@ -1114,3 +1161,12 @@ tabla_excel_municipios |>
   select(codigo_municipio, nombre_municipio, nombre_departamento, puntaje_riesgo, riesgo_estructural, umbral_3sd_c, temp_reciente_c, alerta_3sd, riesgo_monitoreado) |>
   kable(align = "lllrlrrll")
 ```
+
+## Referencias {#sec-referencias}
+
+- IDEAM. *Atlas Climatológico de Colombia (temporadas de menos lluvias y desplazamiento de la Zona de Confluencia Intertropical en diciembre, enero y febrero)*. Disponible en: [https://www.ideam.gov.co/nuestra-entidad/meteorologia/clima/atlas](https://www.ideam.gov.co/nuestra-entidad/meteorologia/clima/atlas)
+- IDEAM. *Seguimiento y pronóstico del Fenómeno de El Niño en Colombia*. Disponible en: [https://www.ideam.gov.co/fenomeno-del-nino](https://www.ideam.gov.co/fenomeno-del-nino)
+- IDEAM. *Informe técnico de seguimiento a incendios de la cobertura vegetal y heladas en temporada seca bajo condiciones de El Niño*. Disponible en: [https://www.ideam.gov.co/file-download/download/public/6619](https://www.ideam.gov.co/file-download/download/public/6619)
+- UNGRD e IDEAM. *Recomendaciones preventivas ante heladas e incendios forestales en temporada seca*. Disponible en: [https://portal.gestiondelriesgo.gov.co/Paginas/old_noticias/620.aspx](https://portal.gestiondelriesgo.gov.co/Paginas/old_noticias/620.aspx)
+- Rousseeuw, P. J. (1987). Silhouettes: A graphical aid to the interpretation and validation of cluster analysis. *Journal of Computational and Applied Mathematics*, 20, 53 a 65. [https://doi.org/10.1016/0377-0427(87)90125-7](https://doi.org/10.1016/0377-0427(87)90125-7)
+- Kaufman, L., y Rousseeuw, P. J. (1990). *Finding Groups in Data: An Introduction to Cluster Analysis* (capítulo 2, tabla 4, p. 88: escala de interpretación de silueta `> 0.50` como estructura razonable a fuerte). John Wiley & Sons. [https://doi.org/10.1002/9780470316801](https://doi.org/10.1002/9780470316801)

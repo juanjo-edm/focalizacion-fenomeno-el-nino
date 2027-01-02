@@ -3812,26 +3812,11 @@
     }
   },
   "files": {
-    "Cuaderno_Metodologia.html": {
-      "checksum": "3ec6c541404d66b3dcdc56588da61d18"
-    },
     "Cuaderno_Metodologia.qmd": {
-      "checksum": "3949e3bce86c16f3b38cc1e700082e9b"
+      "checksum": "3c10ab1d71083d652c455286e38c9d17"
     },
-    "README.md": {
-      "checksum": "83c03c31a6fdfe5b88ee1a86eac0b76d"
-    },
-    "salida/alertas_3sigma_recientes.xlsx": {
-      "checksum": "955a9d7f35af5c27390bde80baff9baa"
-    },
-    "salida/catalogo_ciiu_agricola_502.xlsx": {
-      "checksum": "d300e236587fb3eced8e2584270d8bfb"
-    },
-    "salida/resumen_departamental_el_nino.xlsx": {
-      "checksum": "a396bbebe0c2256fad936919f5b9b75d"
-    },
-    "salida/riesgo_municipal_el_nino.xlsx": {
-      "checksum": "c2e207a55e0a08c096bf042c03063bf2"
+    "img/coeficiente_silueta.jpg": {
+      "checksum": "f6ce7e39771c9aae1b2e77718c4a63f3"
     }
   },
   "users": null
