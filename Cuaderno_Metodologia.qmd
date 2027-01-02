@@ -15,6 +15,7 @@ format:
     code-summary: "Mostrar código R"
     code-tools: true
     embed-resources: true
+    fig-width: 9.5
     pandoc-args: ["+RTS", "-M512m", "-RTS"]
     theme: cosmo
     df-print: paged
@@ -123,8 +124,11 @@ library(knitr)
 theme_set(
   theme_minimal(base_size = 11) +
     theme(
-      plot.title = element_text(face = "bold", size = 12.5),
-      plot.subtitle = element_text(color = "#4A5568", size = 10),
+      plot.title.position = "plot",
+      plot.caption.position = "plot",
+      plot.title = element_text(face = "bold", size = 12),
+      plot.subtitle = element_text(color = "#4A5568", size = 9.8),
+      plot.margin = margin(10, 24, 10, 10),
       panel.grid.minor = element_blank()
     )
 )
@@ -259,7 +263,8 @@ ggplot(lluvia_12m, aes(x = mes_lbl, y = promedio_mm, fill = trimestre_seco)) +
   geom_text(aes(label = promedio_mm), vjust = -0.4, size = 3.3, fontface = "bold") +
   scale_fill_manual(values = c("FALSE" = "#94A3B8", "TRUE" = "#D55E00"), labels = c("Resto del año", "Trimestre más seco (Dic-Ene-Feb)")) +
   scale_y_continuous(limits = c(0, 270)) +
-  labs(title = "Promedio Mensual de Lluvia en Colombia (5.458 Estaciones IDEAM)", subtitle = "Enero (85 mm), febrero (95,1 mm) y diciembre (124 mm) son los tres meses más secos del año", x = NULL, y = "Precipitación promedio (mm)", fill = NULL)
+  labs(title = "Promedio Mensual de Lluvia en Colombia (5.458 Estaciones IDEAM)", subtitle = "Enero (85 mm), febrero (95,1 mm) y diciembre (124 mm) son los tres meses más secos del año", x = NULL, y = "Precipitación promedio (mm)", fill = NULL) +
+  theme(legend.position = "top")
 ```
 
 Filtramos las coordenadas válidas dentro de Colombia, calculamos el calor promedio (°C) y la lluvia total (mm) de diciembre a febrero en cada estación, y asignamos a cada uno de los 1.122 municipios su estación más cercana con `sf::st_nearest_feature()`.
@@ -519,7 +524,8 @@ ggplot(eval_silueta, aes(x = factor(k), y = silueta_promedio, fill = k == k_opti
     title = "Validación por Silueta del Modelo K-Means (4 Clústeres, Silueta >= 0.50)",
     subtitle = "k = 4 alcanza silueta >= 0.50 y separa limpiamente Bajo, Medio, Alto y Muy Alto",
     x = "Número de clústeres (k)", y = "Silueta general promedio", fill = NULL
-  )
+  ) +
+  theme(legend.position = "top")
 ```
 
 Ajustamos el modelo final con `k = 4`, ordenamos los grupos de menor a mayor puntaje para nombrarlos `Bajo`, `Medio`, `Alto` y `Muy Alto`, y guardamos la silueta individual de cada municipio.
@@ -561,13 +567,14 @@ perfil_sil <- riesgo_municipal |>
   mutate(orden = row_number())
 
 ggplot(perfil_sil, aes(x = silueta_individual, y = orden, fill = riesgo)) +
-  geom_col(width = 1) +
+  geom_col(width = 1, orientation = "y") +
   geom_vline(xintercept = sil_media_global, linetype = "dashed", color = "#8B1E3F", linewidth = 0.9) +
   scale_fill_manual(values = colores_riesgo) +
   labs(
     title = paste0("Perfil de Silueta de los 1.122 Municipios (Promedio = ", round(sil_media_global, 3), " > 0.50)"),
     x = "Coeficiente de silueta individual s(i)", y = "Municipios ordenados por clúster", fill = "Riesgo"
-  )
+  ) +
+  theme(legend.position = "top")
 ```
 
 ### Gráfico 3D con las tres fuentes reales
@@ -608,8 +615,8 @@ Además del cubo interactivo, la @fig-dispersion-3d-estatico presenta la misma d
 #| label: fig-dispersion-3d-estatico
 #| fig-cap: "Gráfico 3D estático de los 1.122 municipios: Temp. Máxima (IDEAM), Lluvia Dic-Feb (IDEAM) y Emergencias (UNGRD)."
 #| fig-alt: "Imagen estática de un cubo de dispersión en tres dimensiones con los 1.122 municipios coloreados de Bajo a Muy Alto."
-#| fig-width: 8.5
-#| fig-height: 6.5
+#| fig-width: 9.5
+#| fig-height: 6.8
 
 scatterplot3d(
   x = riesgo_municipal$temp_maxima_c,
@@ -617,6 +624,7 @@ scatterplot3d(
   z = riesgo_municipal$eventos_nino_ungrd,
   color = colores_riesgo[as.character(riesgo_municipal$riesgo)],
   pch = 19, cex.symbols = 0.65, angle = 45, grid = TRUE, box = TRUE,
+  mar = c(4, 3.5, 3, 4.5),
   main = "Dispersión 3D Estática de los 1.122 Municipios (IDEAM + UNGRD)",
   xlab = "Temp. Máx IDEAM (°C)",
   ylab = "Lluvia Dic-Feb IDEAM (mm)",
@@ -813,7 +821,8 @@ ggplot(riesgo_municipal, aes(x = puntaje_riesgo, y = z_anomalia_actual, color = 
     x = "Puntaje estructural multi-fuente (0 - 100)",
     y = "Desviaciones estándar recientes sobre normal histórica (Z)",
     color = "Riesgo Estructural", shape = "¿Supera +3σ?"
-  )
+  ) +
+  theme(legend.position = "top")
 ```
 
 En la @tbl-alertas-3sd aparecen los 12 municipios con mayor exceso de temperatura reciente por encima de `+3σ`, junto con su límite histórico y el cambio de nivel aplicado.
@@ -842,6 +851,52 @@ alertas_3sd_tbl |>
   kable(align = "lllrrrrll")
 ```
 
+Para ver de un vistazo cuáles fueron los municipios que subieron efectivamente de categoría por superar `+3σ` en los últimos 30 días, filtramos aquellos donde `riesgo_monitoreado` quedó por encima de su `riesgo` estructural y los ordenamos según su desviación térmica reciente (mostrando hasta los 30 casos más altos en el gráfico, mientras `salida/alertas_3sigma_recientes.xlsx` conserva siempre la lista completa).
+
+```{r}
+#| label: preparar-escalamiento-3sd
+
+escalados_total <- riesgo_municipal |>
+  filter(riesgo != riesgo_monitoreado) |>
+  arrange(desc(z_anomalia_actual))
+
+escalados_top <- escalados_total |>
+  slice_head(n = 30) |>
+  mutate(
+    x_ini = as.integer(riesgo),
+    x_fin = as.integer(riesgo_monitoreado),
+    etq_mpio = fct_reorder(paste0(nombre_municipio, " (", nombre_departamento, ")"), z_anomalia_actual),
+    etq_detalle = paste0(temp_reciente_c, " °C vs umbral ", umbral_3sd_c, " °C (+", round(z_anomalia_actual, 1), "σ)")
+  )
+```
+
+En la @fig-escalamiento-3sd cada fila contrasta el antes y el después del municipio: el círculo marca su nivel estructural histórico, la flecha y el triángulo muestran el nuevo nivel al que escaló bajo el monitoreo de `+3σ`, y la etiqueta derecha detalla su temperatura promedio de los últimos 30 días frente a su umbral histórico.
+
+```{r}
+#| label: fig-escalamiento-3sd
+#| fig-cap: "Contraste de los municipios que subieron de nivel de riesgo bajo el monitoreo reciente de +3σ (últimos 30 días)."
+#| fig-alt: "Gráfico de flechas horizontales mostrando para cada municipio su salto desde el riesgo estructural hasta el nuevo riesgo monitoreado junto a su temperatura reciente y umbral."
+#| fig-width: 10
+#| fig-height: 8.2
+
+ggplot(escalados_top, aes(y = etq_mpio)) +
+  geom_segment(
+    aes(x = x_ini, xend = x_fin - 0.08, yend = etq_mpio, color = riesgo_monitoreado),
+    linewidth = 1.05, arrow = arrow(length = unit(0.18, "cm"), type = "closed"), show.legend = FALSE
+  ) +
+  geom_point(aes(x = x_ini, color = riesgo), size = 3.2) +
+  geom_point(aes(x = x_fin, color = riesgo_monitoreado), shape = 17, size = 3.6) +
+  geom_text(aes(x = x_fin + 0.12, label = etq_detalle), hjust = 0, size = 2.95, color = "#1E293B") +
+  scale_color_manual(values = colores_riesgo, limits = niveles_4, drop = FALSE) +
+  scale_x_continuous(breaks = 1:4, labels = niveles_4, limits = c(0.85, 5.55)) +
+  labs(
+    title = "Municipios que Subieron de Nivel bajo el Monitoreo de +3σ (Últimos 30 Días)",
+    subtitle = paste0("Círculo = riesgo estructural | Flecha y triángulo = riesgo monitoreado (", nrow(escalados_total), " municipios escalaron en el país)"),
+    x = "Cambio de categoría de riesgo (+1 nivel por superar +3σ)", y = NULL, color = "Nivel de riesgo"
+  ) +
+  theme(legend.position = "top")
+```
+
 ## Radiografía geográfica y análisis departamental (`ggplot2` + `sf`) {#sec-mapas}
 
 ### Los 20 municipios con mayor puntaje compuesto
@@ -863,7 +918,7 @@ ggplot(top20_mpios, aes(x = puntaje_riesgo, y = etiqueta)) +
   geom_segment(aes(x = 65, xend = puntaje_riesgo, y = etiqueta, yend = etiqueta), color = "#CBD5E1", linewidth = 0.9) +
   geom_point(color = "#D55E00", size = 3.5) +
   geom_text(aes(label = number(puntaje_riesgo, accuracy = 0.1)), hjust = -0.35, size = 3.1) +
-  scale_x_continuous(limits = c(65, 105)) +
+  scale_x_continuous(limits = c(65, 108)) +
   labs(
     title = "Top 20 Municipios con Mayor Riesgo Compuesto ante El Niño",
     subtitle = "Calor extremo (IDEAM), baja lluvia Dic-Feb (IDEAM) y emergencias (UNGRD)",
@@ -900,14 +955,17 @@ La @fig-dptos-apilado muestra cuántos municipios de cada nivel tiene cada uno d
 #| label: fig-dptos-apilado
 #| fig-cap: "Cantidad de municipios por departamento clasificados en riesgo Bajo, Medio y Alto."
 #| fig-alt: "Gráfico de barras horizontales apiladas por departamento ordenado por cantidad de municipios en riesgo Alto."
-#| fig-height: 8
+#| fig-height: 8.5
 
 conteo_dptos <- riesgo_municipal |>
   count(nombre_departamento, riesgo, name = "n_mpios") |>
   left_join(select(resumen_departamental, nombre_departamento, mpios_muy_alto, mpios_alto), by = "nombre_departamento") |>
-  mutate(nombre_departamento = fct_reorder(nombre_departamento, mpios_muy_alto + mpios_alto))
+  mutate(
+    dpto_corto = str_replace(nombre_departamento, "^ARCHIPIÉLAGO DE SAN ANDRÉS.*", "SAN ANDRÉS Y PROVIDENCIA"),
+    dpto_corto = fct_reorder(dpto_corto, mpios_muy_alto + mpios_alto)
+  )
 
-ggplot(conteo_dptos, aes(x = n_mpios, y = nombre_departamento, fill = riesgo)) +
+ggplot(conteo_dptos, aes(x = n_mpios, y = dpto_corto, fill = riesgo)) +
   geom_col(width = 0.78) +
   scale_fill_manual(values = colores_riesgo) +
   labs(
@@ -924,16 +982,19 @@ Para comparar en igualdad de condiciones departamentos pequeños pero muy expues
 #| label: fig-dptos-puntaje
 #| fig-cap: "Puntaje compuesto promedio de riesgo ante El Niño (0-100) por departamento."
 #| fig-alt: "Gráfico de barras horizontales con el puntaje promedio de 0 a 100 para cada departamento, destacando al Caribe y Llanos en la parte superior."
-#| fig-height: 8
+#| fig-height: 8.5
 
 dptos_orden_pt <- resumen_departamental |>
-  mutate(nombre_departamento = fct_reorder(nombre_departamento, puntaje_promedio))
+  mutate(
+    dpto_corto = str_replace(nombre_departamento, "^ARCHIPIÉLAGO DE SAN ANDRÉS.*", "SAN ANDRÉS Y PROVIDENCIA"),
+    dpto_corto = fct_reorder(dpto_corto, puntaje_promedio)
+  )
 
-ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = nombre_departamento, fill = puntaje_promedio)) +
+ggplot(dptos_orden_pt, aes(x = puntaje_promedio, y = dpto_corto, fill = puntaje_promedio)) +
   geom_col(width = 0.75, show.legend = FALSE) +
   geom_text(aes(label = paste0(puntaje_promedio, " (", pct_alto_y_muy_alto, "% Alto+)")), hjust = -0.08, size = 2.9) +
   scale_fill_gradient2(low = "#2B8CBE", mid = "#FDE68A", high = "#8B1E3F", midpoint = 45) +
-  scale_x_continuous(limits = c(0, 108)) +
+  scale_x_continuous(limits = c(0, 118)) +
   labs(
     title = "Ranking Departamental por Puntaje Promedio de Riesgo (0 - 100)",
     subtitle = "Etiqueta indica puntaje medio y % de municipios en Alto o Muy Alto",
